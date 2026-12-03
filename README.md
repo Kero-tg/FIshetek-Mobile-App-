@@ -1,4 +1,4 @@
-# fis7etk_mobile_app
+# curapulse
 
 A new Flutter project.
 
