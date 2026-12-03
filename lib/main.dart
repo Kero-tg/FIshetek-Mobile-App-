@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'alerts_screen.dart';
+import 'my_patients_screen.dart';
 import 'screens.dart';
 import 'feature_screens.dart';
 import 'health_screens.dart';
@@ -41,7 +43,8 @@ class FiS7etkApp extends StatelessWidget {
         '/reports': (_) => const ReportsScreen(),
         '/ai': (_) => const AiAssistantScreen(),
         '/rewards': (_) => const RewardsScreen(),
-        '/critical-alerts': (_) => const CriticalAlertsScreen(),
+        '/alerts': (_) => const AlertsScreen(),
+        '/critical-alerts': (_) => const AlertsScreen(),
         '/sharing': (_) => const SharingPermissionsScreen(),
         '/settings': (_) => const ProfileSettingsScreen(),
         '/caregiver-profile': (_) => const CaregiverProfileScreen(),
@@ -52,7 +55,8 @@ class FiS7etkApp extends StatelessWidget {
         '/request-declined': (_) => const RequestDeclinedScreen(),
         '/doctor-profile': (_) => const DoctorProfileScreen(),
         '/doctor-request': (_) => const DoctorRequestScreen(),
-        '/doctor-home': (_) => const DoctorDashboardScreen(),
+        '/my-patients': (_) => const MyPatientsScreen(),
+        '/doctor-home': (_) => const MyPatientsScreen(),
         '/doctor-patient': (_) => const DoctorPatientScreen(),
         '/threshold': (_) => const AlertThresholdScreen(),
         '/doctor-alerts': (_) => const DoctorAlertsScreen(),
