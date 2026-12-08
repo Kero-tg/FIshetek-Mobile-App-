@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#248b75">
+<title>FiS7etk — Your daily health companion</title>
+<style>
+:root{--green:#258d77;--green2:#36a18a;--dark:#102c2b;--muted:#7d9994;--pale:#edf7f3;--line:#dcebe5;--white:#fff;--shadow:0 12px 35px rgba(28,105,86,.10)}
+*{box-sizing:border-box}body{margin:0;background:#eaf3ef;color:var(--dark);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+button,input,select,textarea{font:inherit}button{cursor:pointer}
+.app-shell{min-height:100vh;display:flex;justify-content:center;align-items:center;padding:26px}
+.device{width:min(100%,430px);min-height:min(900px,calc(100vh - 52px));background:#f5faf7;border:8px solid #fff;border-radius:34px;box-shadow:0 22px 70px rgba(17,70,57,.16);overflow:hidden;position:relative}
+.status{height:28px;padding:7px 20px 0;display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:#163d37;letter-spacing:.2px}
+.screen{display:none;min-height:calc(min(900px,100vh - 52px) - 36px);padding:18px 22px 24px;position:relative;animation:fade .22s ease}
+.screen.active{display:flex;flex-direction:column}@keyframes fade{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}
+.logo{display:flex;align-items:center;gap:8px;font-weight:850;color:var(--green);font-size:22px;letter-spacing:-.7px}.logo small{display:block;font-size:9px;color:#829b95;font-weight:500;letter-spacing:0}.mark{width:38px;height:34px;color:var(--green);flex:none}
+.brand-center{display:flex;flex-direction:column;align-items:center;text-align:center}.brand-center .mark{width:66px;height:58px}.brand-center .brand-name{font-size:29px;font-weight:850;letter-spacing:-1px;margin-top:4px}.tagline{font-size:12px;color:#8aa39d;margin-top:1px}
+h1{font-size:27px;line-height:1.17;letter-spacing:-.8px;margin:22px 0 7px;text-align:center}h2{font-size:20px;margin:8px 0 5px;letter-spacing:-.4px}h3{font-size:14px;margin:0 0 8px}.sub{text-align:center;color:#829b95;font-size:12px;line-height:1.5;margin:0 0 20px}
+.btn{border:0;border-radius:12px;background:linear-gradient(100deg,var(--green),#329b83);color:white;padding:13px 16px;font-weight:750;font-size:13px;box-shadow:0 6px 14px rgba(37,141,119,.16);transition:.15s}.btn:hover{filter:brightness(1.04);transform:translateY(-1px)}.btn:active{transform:scale(.99)}.btn.secondary{background:white;color:var(--green);border:1px solid #cde3db;box-shadow:none}.btn.ghost{background:transparent;color:var(--green);box-shadow:none}.btn.full{width:100%}.btn-row{display:flex;gap:10px}.btn-row>*{flex:1}
+.field{margin-bottom:12px}.field label{display:block;font-size:11px;font-weight:750;margin:0 0 6px;color:#385d55}.control{width:100%;border:1px solid #dce9e4;background:white;border-radius:10px;padding:12px 13px;color:#23433d;outline:none;font-size:12px}.control:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(37,141,119,.1)}.control::placeholder{color:#a7b9b4}.hint{font-size:10px;color:#8aa29c;margin-top:5px}.link{color:var(--green);font-size:11px;font-weight:700;text-decoration:none;cursor:pointer}
+.panel{background:white;border:1px solid #e6efeb;border-radius:16px;padding:15px;box-shadow:var(--shadow)}.stack{display:flex;flex-direction:column;gap:10px}
+.role-card,.choice-card,.condition-card{display:flex;align-items:center;gap:12px;background:white;border:1px solid #e0ebe6;border-radius:13px;padding:12px;cursor:pointer;transition:.15s}.role-card.selected,.choice-card.selected,.condition-card.selected{border:1.5px solid var(--green);background:#f0f8f4}.round-icon{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#e5f3ed;color:var(--green);font-size:18px;flex:none}.card-copy{flex:1}.card-copy b{display:block;font-size:12px}.card-copy small{display:block;color:#8aa09a;font-size:10px;margin-top:3px}.radio{width:17px;height:17px;border:1.5px solid #b9cec6;border-radius:50%;display:grid;place-items:center}.selected .radio{border-color:var(--green)}.selected .radio:after{content:"";width:9px;height:9px;border-radius:50%;background:var(--green)}
+.check{width:18px;height:18px;border:1.5px solid #9eb6ad;border-radius:5px;display:grid;place-items:center;color:white;font-size:12px}.selected .check{background:var(--green);border-color:var(--green)}
+.progress{display:flex;gap:5px;margin:10px 0 18px}.progress span{height:4px;background:#dceae4;border-radius:9px;flex:1}.progress span.on{background:var(--green)}
+.topline{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tiny{font-size:10px;color:#819a93}
+.hero{background:linear-gradient(145deg,#e5f4ed,#f5faf7);border-radius:22px;padding:22px 16px;text-align:center;margin:22px 0 18px;position:relative;overflow:hidden}.hero-art{font-size:68px;line-height:1.2;margin:5px 0 12px}.dots{display:flex;gap:7px;justify-content:center;margin:16px 0 20px}.dots i{width:7px;height:7px;background:#d5e6df;border-radius:50%}.dots i:first-child{background:var(--green)}
+.splash{background:linear-gradient(150deg,#238d76,#176f61);color:white;justify-content:center;align-items:center;text-align:center}.splash .mark{color:white;width:92px;height:82px}.splash .brand-name{font-size:40px;font-weight:850;letter-spacing:-1.4px}.splash .tagline{color:#d5eee6;font-size:14px}.loader{height:6px;width:124px;background:rgba(255,255,255,.35);border-radius:9px;margin-top:42px;overflow:hidden}.loader:after{content:"";display:block;width:70%;height:100%;background:white;border-radius:9px}
+.tabs{display:flex;background:#edf5f1;border-radius:11px;padding:3px;margin:4px 0 12px}.tabs button{flex:1;border:0;background:transparent;padding:9px 4px;border-radius:9px;color:#79918a;font-size:11px;font-weight:700}.tabs button.active{background:var(--green);color:white}
+.divider{display:flex;align-items:center;gap:10px;color:#9aada7;font-size:10px;margin:12px 0}.divider:before,.divider:after{content:"";height:1px;background:#e0ebe6;flex:1}
+.google{width:100%;background:white;border:1px solid #e1ebe6;border-radius:10px;padding:11px;font-size:11px;font-weight:700;color:#35564e}
+.metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:white;border:1px solid #e4eee9;border-radius:13px;padding:12px}.metric small{font-size:10px;color:#819991}.metric strong{display:block;font-size:20px;margin:5px 0;color:var(--green)}.metric em{font-size:9px;color:#8aa39b;font-style:normal}
+.reading{font-size:40px;font-weight:850;color:var(--green);text-align:center;margin:5px}.unit{text-align:center;color:#819991;font-size:11px}.range{height:7px;background:linear-gradient(90deg,#f0c56d 0 25%,#54b89b 25% 75%,#e98e82 75%);border-radius:8px;margin:13px 5px 5px;position:relative}.range:after{content:"";position:absolute;left:48%;top:-4px;width:3px;height:15px;background:#173f36;border-radius:3px}
+.navbar{position:sticky;bottom:0;margin:18px -22px -24px;padding:10px 14px 14px;background:rgba(255,255,255,.97);border-top:1px solid #e4eee9;display:flex;justify-content:space-around;z-index:2}.navitem{border:0;background:transparent;color:#8ca39c;font-size:9px;display:flex;flex-direction:column;align-items:center;gap:4px}.navitem span{font-size:18px}.navitem.active{color:var(--green);font-weight:800}
+.toast{position:absolute;left:16px;right:16px;bottom:65px;background:#163e36;color:white;padding:12px;border-radius:11px;font-size:11px;text-align:center;opacity:0;pointer-events:none;transition:.2s;z-index:5}.toast.show{opacity:1}
+.back{border:0;background:transparent;color:var(--green);font-weight:750;font-size:12px;padding:4px 0 12px;text-align:left}
+.small-note{font-size:10px;color:#8aa29b;line-height:1.5}
+@media(max-width:520px){body{background:#f5faf7}.app-shell{padding:0}.device{width:100%;min-height:100vh;border:0;border-radius:0;box-shadow:none}.screen{min-height:calc(100vh - 36px);padding-left:20px;padding-right:20px}.navbar{margin-left:-20px;margin-right:-20px}}
+
+.device{display:flex;flex-direction:column;height:min(860px,calc(100vh - 52px))}
+.screen{min-height:0!important;flex:1;overflow-y:auto}.screen>*{flex-shrink:0}
+.navbar{margin-top:auto}
+#jump{position:fixed;top:12px;left:12px;z-index:20;padding:8px 10px;border-radius:10px;border:1px solid #cde3db;background:#fff;color:#23433d;font-size:12px}
+@media(max-width:520px){#jump{display:none}.device{height:100vh}}
+</style>
+</head>
+<body><select id="jump" aria-label="Jump to screen" onchange="go(this.value)"><option value="splash">01 Splash</option><option value="onboarding">02 Onboarding</option><option value="login">03 Login</option><option value="register">04 Register</option><option value="role">05 Role</option><option value="profile">06 Profile setup</option><option value="conditions">07 Conditions</option><option value="diabetes">08 Diabetes type</option><option value="home">09 Home</option><option value="log">10 Log reading</option><option value="checkin">11 Daily check-in</option><option value="devices">12 Devices</option><option value="meds">13 Medications</option><option value="addmed">14 Add medicine</option><option value="symptoms">15 Symptoms</option><option value="lifestyle">16 Meals & activity</option></select>
+<div class="app-shell"><main class="device">
+<div class="status"><span>9:41</span><span>● ◔ ▰</span></div>
+<!-- Splash -->
+<section class="screen splash active" id="splash">
+  <div class="brand-center"><svg class="mark" viewBox="0 0 100 80" fill="none"><path d="M50 73S5 48 5 25C5 7 28 0 50 22 72 0 95 7 95 25 95 48 50 73 50 73Z" fill="currentColor"/><path d="M12 40h22l8-16 13 31 9-19 6 4h18" stroke="#238d76" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="brand-name">FiS7etk</div><div class="tagline">Your daily health companion</div></div><div class="loader"></div>
+  <button class="btn" style="margin-top:45px;background:white;color:#238d76" onclick="go('onboarding')">Get started</button>
+</section>
+<!-- Onboarding -->
+<section class="screen" id="onboarding">
+  <div class="brand-center" style="margin-top:10px"><div class="hero-art">👨🏻‍⚕️📱</div></div>
+  <div class="hero"><div style="font-size:42px">💚</div><h2>Track your health easily</h2><p class="sub" style="margin:5px 0 0">Log readings in one tap or by voice.<br>No long forms, no stress.</p></div>
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div style="margin-top:auto" class="btn-row"><button class="btn secondary" onclick="go('login')">Skip</button><button class="btn" onclick="go('login')">Next →</button></div>
+</section>
+<!-- Login -->
+<section class="screen" id="login">
+  <div class="brand-center" style="margin:8px 0 12px"><svg class="mark" viewBox="0 0 100 80" fill="none"><path d="M50 73S5 48 5 25C5 7 28 0 50 22 72 0 95 7 95 25 95 48 50 73 50 73Z" fill="#258d77"/><path d="M12 40h22l8-16 13 31 9-19 6 4h18" stroke="white" stroke-width="5" stroke-linecap="round"/></svg><b style="font-size:20px;color:var(--green)">FiS7etk</b><span class="tagline">Your daily health companion</span></div>
+  <h1>Welcome back</h1><p class="sub">Sign in to continue your health journey</p>
+  <div class="tabs"><button class="active" onclick="go('login')">Login</button><button onclick="go('register')">Register</button></div>
+  <div class="panel">
+    <div class="field"><input class="control" id="loginEmail" type="email" placeholder="✉  Email address"></div>
+    <div class="field"><input class="control" id="loginPass" type="password" placeholder="♙  Password"></div>
+    <div style="text-align:right;margin:0 0 14px"><a class="link" onclick="toast('Password reset link feature is available when connected to a service.')">Forgot password?</a></div>
+    <button class="btn full" onclick="login()">Login</button>
+  </div>
+  <div class="divider">or</div><button class="google" onclick="toast('Google sign-in needs an internet connection and provider setup.')">🌐 &nbsp; Continue with Google</button>
+  <p class="sub" style="margin-top:18px">Don't have an account? <a class="link" onclick="go('register')">Sign up</a></p>
+</section>
+<!-- Register -->
+<section class="screen" id="register">
+  <div class="brand-center"><div class="logo"><span style="font-size:28px">💚</span>FiS7etk</div><span class="tagline">Your daily health companion</span></div>
+  <h2 style="margin-top:20px">Create your account</h2><p class="small-note" style="margin:0 0 14px">Take the first step towards a healthier you</p>
+  <div class="panel">
+    <div class="field"><label>Full name</label><input class="control" id="regName" placeholder="Enter your full name"></div>
+    <div class="field"><label>Email</label><input class="control" id="regEmail" type="email" placeholder="Enter your email"></div>
+    <div class="field"><label>Password</label><input class="control" id="regPass" type="password" placeholder="Create a password" oninput="passwordStrength()"><div class="progress"><span id="pw1"></span><span id="pw2"></span><span id="pw3"></span></div><div class="hint" id="pwHint">Use at least 8 characters</div></div>
+    <div class="field"><label>Confirm password</label><input class="control" id="regConfirm" type="password" placeholder="Confirm your password"></div>
+    <button class="btn full" onclick="register()">Create account →</button>
+  </div>
+  <button class="google" style="margin-top:10px" onclick="toast('Google sign-in needs provider setup.')">🌐 &nbsp; Continue with Google</button>
+  <p class="sub" style="margin-top:13px">Already have an account? <a class="link" onclick="go('login')">Sign in</a></p>
+</section>
+<!-- Role -->
+<section class="screen" id="role">
+  <div class="brand-center" style="margin-top:8px"><div class="logo">💚 FiS7etk</div><span class="tagline">Your daily health companion</span></div>
+  <h1>Who are you?</h1><p class="sub">Choose the option that best describes you.</p>
+  <div class="stack" id="roles">
+    <div class="role-card selected" data-value="Patient" onclick="selectOne('roles',this)"><div class="round-icon">👤</div><div class="card-copy"><b>Patient</b><small>I'm managing my own health</small></div><div class="radio"></div></div>
+    <div class="role-card" data-value="Caregiver" onclick="selectOne('roles',this)"><div class="round-icon">👥</div><div class="card-copy"><b>Caregiver</b><small>I'm supporting someone else</small></div><div class="radio"></div></div>
+    <div class="role-card" data-value="Doctor" onclick="selectOne('roles',this)"><div class="round-icon">🩺</div><div class="card-copy"><b>Doctor</b><small>I'm a healthcare professional</small></div><div class="radio"></div></div>
+  </div>
+  <div style="margin-top:auto;padding-top:20px"><button class="btn full" onclick="saveRole()">Continue →</button></div>
+</section>
+<!-- Profile -->
+<section class="screen" id="profile">
+  <div class="topline"><button class="back" onclick="go('role')">← Back</button><span class="tiny">Step 1 of 3</span></div><div class="logo">💚 FiS7etk</div>
+  <h2 style="margin-top:18px">Set up your profile</h2><p class="small-note" style="margin:0 0 14px">Help us personalize your experience for better health care.</p>
+  <div class="progress"><span class="on"></span><span></span><span></span></div>
+  <div class="panel">
+    <div class="field"><label>Full name</label><input class="control" id="profileName" placeholder="Enter your full name"></div>
+    <div class="field"><label>Date of birth</label><input class="control" id="dob" type="date"></div>
+    <div class="field"><label>Gender</label><select class="control" id="gender"><option value="">Select your gender</option><option>Female</option><option>Male</option><option>Prefer not to say</option></select></div>
+    <div class="btn-row"><div class="field" style="flex:1"><label>Height (cm)</label><input class="control" id="height" type="number" placeholder="Height"></div><div class="field" style="flex:1"><label>Weight (kg)</label><input class="control" id="weight" type="number" placeholder="Weight"></div></div>
+    <div class="field"><label>Emergency contact (optional)</label><input class="control" id="emergency" type="tel" placeholder="Enter contact number"></div>
+  </div>
+  <button class="btn full" style="margin-top:auto" onclick="saveProfile()">Continue →</button>
+</section>
+<!-- Diabetes type -->
+<section class="screen" id="diabetes">
+  <div class="topline"><button class="back" onclick="go('conditions')">← Back</button><span class="tiny">Step 3 of 3 · Diabetes only</span></div>
+  <h2 style="text-align:center">Diabetes type</h2><p class="sub">Choose your type. Tracking options differ for each type.</p>
+  <div class="stack" id="diabetesChoices">
+    <div class="choice-card" data-value="Type 1 Diabetes" onclick="selectOne('diabetesChoices',this)"><div class="radio"></div><div class="card-copy"><b>Type 1 Diabetes</b><small>Insulin-dependent diabetes</small></div></div>
+    <div class="choice-card selected" data-value="Type 2 Diabetes" onclick="selectOne('diabetesChoices',this)"><div class="radio"></div><div class="card-copy"><b>Type 2 Diabetes</b><small>Glucose + medication tracking</small></div></div>
+    <div class="choice-card" data-value="Not sure" onclick="selectOne('diabetesChoices',this)"><div class="radio"></div><div class="card-copy"><b>Not sure?</b><small>Skip for now</small></div></div>
+  </div>
+  <p class="small-note" style="margin-top:15px">You can update this information later in your profile.</p>
+  <button class="btn full" style="margin-top:auto" onclick="saveDiabetes()">Continue →</button>
+</section>
+<!-- Conditions -->
+<section class="screen" id="conditions">
+  <div class="topline"><button class="back" onclick="go('profile')">← Back</button><span class="tiny">Step 2 of 3</span></div>
+  <div class="logo">💚 FiS7etk</div><h2 style="margin-top:18px">Select your conditions</h2><p class="small-note" style="margin:0 0 14px">Select all that apply. Features are tailored to your choice.</p>
+  <div class="stack" id="conditionsList">
+    <div class="condition-card selected" data-value="Diabetes" onclick="toggleCard(this)"><div class="round-icon">♧</div><div class="card-copy"><b>Diabetes</b><small>Type 1 / Type 2</small></div><div class="check">✓</div></div>
+    <div class="condition-card selected" data-value="Hypertension" onclick="toggleCard(this)"><div class="round-icon">⌁</div><div class="card-copy"><b>Hypertension</b></div><div class="check">✓</div></div>
+    <div class="condition-card" data-value="Asthma" onclick="toggleCard(this)"><div class="round-icon">♧</div><div class="card-copy"><b>Asthma</b></div><div class="check"></div></div>
+    <div class="condition-card" data-value="Heart failure" onclick="toggleCard(this)"><div class="round-icon">♡</div><div class="card-copy"><b>Heart failure</b></div><div class="check"></div></div>
+    <div class="condition-card" data-value="COPD" onclick="toggleCard(this)"><div class="round-icon">≋</div><div class="card-copy"><b>COPD</b></div><div class="check"></div></div>
+  </div>
+  <p class="small-note" style="margin-top:12px">You can change this later in Profile.</p>
+  <button class="btn full" style="margin-top:auto" onclick="finishSetup()">Continue →</button>
+</section>
+<!-- Home -->
+<section class="screen" id="home">
+  <div class="topline"><div class="logo" style="font-size:18px">💚 FiS7etk</div><button class="btn secondary" style="padding:8px 11px" onclick="go('profile')">👤</button></div>
+  <p class="tiny" id="welcome">Good morning!</p><h2 style="margin:2px 0 10px">Your health overview</h2>
+  <div class="panel" style="background:linear-gradient(120deg,#e5f4ed,#f5faf7);margin-bottom:12px"><div class="topline"><div><b id="homeName">Welcome back!</b><div class="tiny">Here's your daily summary</div></div><span style="font-size:25px">🌿</span></div></div>
+  <div class="metric-grid">
+    <div class="metric"><small>🩸 Latest glucose</small><strong id="latestGlucose">120 <small>mg/dL</small></strong><em id="glucoseStatus">In target range</em></div>
+    <div class="metric"><small>💧 Blood pressure</small><strong>120/80</strong><em>Last recorded</em></div>
+    <div class="metric"><small>💊 Medications</small><strong id="medStat">2</strong><em>Today's schedule</em></div>
+    <div class="metric"><small>✓ Daily check-in</small><strong id="checkinStatus">Pending</strong><em>How are you feeling?</em></div>
+  </div>
+  <div class="btn-row" style="margin-top:12px"><button class="btn" onclick="go('log')">＋ Log reading</button><button class="btn secondary" onclick="go('checkin')">Daily check-in</button></div><div class="btn-row" style="margin-top:8px"><button class="btn secondary" onclick="go('meds')">💊 Medications</button><button class="btn secondary" onclick="go('symptoms')">🤒 Symptoms</button></div><div class="btn-row" style="margin-top:8px"><button class="btn secondary" onclick="go('lifestyle')">🥗 Meals & activity</button><button class="btn secondary" onclick="go('devices')">📡 Devices</button></div><div class="navbar"><button class="navitem active" onclick="go('home')"><span>⌂</span>Home</button><button class="navitem" onclick="go('log')"><span>＋</span>Readings</button><button class="navitem" onclick="go('meds')"><span>💊</span>Meds</button><button class="navitem" onclick="go('profile')"><span>♙</span>Profile</button></div></section>
+<!-- Log reading -->
+<section class="screen" id="log">
+  <div class="topline"><button class="back" onclick="go('home')">← Back</button><span class="tiny">Glucose tracker</span></div>
+  <h2 style="margin:0 0 4px">Record a reading</h2><p class="small-note" style="margin-bottom:10px">One step at a time.</p>
+  <div class="tabs" id="readingTabs"><button class="active" onclick="setReadingType(this,'Glucose')">Glucose</button><button onclick="setReadingType(this,'Blood pressure')">Blood pressure</button><button onclick="setReadingType(this,'Weight')">Weight</button></div>
+  <div class="panel">
+    <div id="glucoseForm"><label class="tiny">Blood glucose level</label><input class="control" id="glucoseValue" type="number" placeholder="Enter value (e.g. 120)" style="font-size:20px;text-align:center;margin:8px 0"><div class="unit">mg/dL</div><div class="range"></div></div>
+    <div id="bpForm" style="display:none"><label class="tiny">Blood pressure (mmHg)</label><div class="btn-row" style="margin-top:8px"><input class="control" id="sys" type="number" placeholder="Systolic"><input class="control" id="dia" type="number" placeholder="Diastolic"></div></div>
+    <div id="weightForm" style="display:none"><label class="tiny">Weight</label><input class="control" id="weightValue" type="number" placeholder="Enter weight" style="margin-top:8px"><div class="unit">kg</div></div>
+    <div class="field" style="margin-top:14px"><label>When did you take it?</label><select class="control" id="readingTime"><option>Before meal</option><option>After meal</option><option>Fasting</option><option>Bedtime</option><option>Random</option></select></div>
+    <input type="hidden" id="readingDate">
+    <div class="field"><label>Note (optional)</label><input class="control" id="readingNote" placeholder="Add a note"></div>
+    <button class="btn secondary full" style="margin-bottom:8px" onclick="go('devices')">📡 Sync from a device</button><button class="btn full" onclick="saveReading()">Save & Record Reading →</button>
+  </div>
+</section>
+<!-- Daily check-in -->
+<section class="screen" id="checkin">
+  <div class="topline"><button class="back" onclick="go('home')">← Back</button><span class="tiny">Daily wellness</span></div>
+  <h2 style="margin-top:12px">Daily check-in</h2><p class="small-note">Question 1 of 3 — A quick check on how you're doing today.</p><div class="progress"><span class="on" id="cp1"></span><span id="cp2"></span><span id="cp3"></span></div>
+  <div class="panel" id="checkinPanel"><h3>How are you feeling today?</h3><div class="stack" id="moodOptions"><div class="choice-card" data-value="Good" onclick="selectOne('moodOptions',this)"><div class="round-icon">😊</div><div class="card-copy"><b>Good</b></div><div class="radio"></div></div><div class="choice-card selected" data-value="Okay" onclick="selectOne('moodOptions',this)"><div class="round-icon">😐</div><div class="card-copy"><b>Okay</b></div><div class="radio"></div></div><div class="choice-card" data-value="Not well" onclick="selectOne('moodOptions',this)"><div class="round-icon">😔</div><div class="card-copy"><b>Not well</b></div><div class="radio"></div></div></div><div class="field" style="margin-top:13px"><label>Add a note (optional)</label><textarea class="control" id="moodNote" rows="2" placeholder="Tell us more..."></textarea></div></div>
+  <button class="btn full" style="margin-top:auto" onclick="nextCheckin()">Next →</button>
+</section>
+
+<section class="screen" id="devices"><div class="topline"><button class="back" onclick="go('log')">← Back</button><span class="tiny">Connected devices</span></div>
+<h2>Device sync</h2><p class="small-note" style="margin-bottom:12px">Readings are recorded automatically.</p>
+<div class="stack" id="devList">
+<div class="choice-card selected" onclick="togDev(this)"><div class="round-icon">🩸</div><div class="card-copy"><b>Glucose meter</b><small>Connected · synced 3 min ago</small></div><div class="check">✓</div></div>
+<div class="choice-card" onclick="togDev(this)"><div class="round-icon">💧</div><div class="card-copy"><b>Blood pressure monitor</b><small>Not connected · tap to connect</small></div><div class="check"></div></div>
+<div class="choice-card" onclick="togDev(this)"><div class="round-icon">🫁</div><div class="card-copy"><b>Pulse oximeter</b><small>Not connected · tap to connect</small></div><div class="check"></div></div></div>
+<button class="btn secondary full" style="margin-top:12px" onclick="toast('Searching for Bluetooth devices…')">＋ Add device</button></section>
+
+<section class="screen" id="meds"><div class="topline"><div class="logo" style="font-size:18px">💚 FiS7etk</div><span class="tiny" id="medCount"></span></div>
+<h2 style="margin:6px 0 10px">Today’s medications</h2><div class="stack" id="medList"></div>
+<button class="btn full" style="margin-top:12px" onclick="go('addmed')">＋ Add medicine</button><div class="navbar"><button class="navitem" onclick="go('home')"><span>⌂</span>Home</button><button class="navitem" onclick="go('log')"><span>＋</span>Readings</button><button class="navitem active" onclick="go('meds')"><span>💊</span>Meds</button><button class="navitem" onclick="go('profile')"><span>♙</span>Profile</button></div></section>
+
+<section class="screen" id="addmed"><div class="topline"><button class="back" onclick="go('meds')">← Back</button><span class="tiny">New medicine</span></div>
+<h2>Add medicine</h2><div class="panel" style="margin-top:10px">
+<div class="field"><label>Medicine name</label><input class="control" id="mName" placeholder="e.g. Metformin"></div>
+<div class="btn-row"><div class="field"><label>Dose</label><input class="control" id="mDose" placeholder="500 mg"></div><div class="field"><label>Form</label><select class="control" id="mForm"><option>Pill</option><option>Inhaler</option><option>Injection</option></select></div></div>
+<div class="btn-row"><div class="field"><label>Repeat</label><select class="control"><option>Daily</option><option>Twice daily</option><option>As needed</option></select></div><div class="field"><label>Time</label><input class="control" id="mTime" type="time" value="08:00"></div></div>
+<div class="choice-card selected" onclick="toggleCard(this)" style="margin-bottom:12px"><div class="card-copy"><b>Reminder</b><small>Notify me at dose time</small></div><div class="check">✓</div></div>
+<button class="btn full" onclick="saveMed()">Save medicine →</button></div></section>
+
+<section class="screen" id="symptoms"><div class="topline"><button class="back" onclick="go('home')">← Back</button><span class="tiny">Symptoms</span></div>
+<h2>What are you feeling?</h2><p class="small-note" style="margin-bottom:10px">Tap all that apply.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="symGrid"><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Dizziness</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Fatigue</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Short of breath</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Chest pain</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Headache</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Cough</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Swelling</b></div><div class="check"></div></div><div class="condition-card" onclick="toggleCard(this)" style="padding:10px"><div class="card-copy"><b>Wheezing</b></div><div class="check"></div></div></div>
+<h3 style="margin:14px 0 8px">Severity</h3><div class="tabs" id="sevTabs"><button onclick="pickTab(this)">Mild</button><button class="active" onclick="pickTab(this)">Moderate</button><button onclick="pickTab(this)">Severe</button></div>
+<div class="field"><input class="control" placeholder="Note (optional)"></div>
+<button class="btn full" style="margin-top:auto" onclick="toast('Symptoms saved.');go('home')">Save symptoms →</button></section>
+
+<section class="screen" id="lifestyle"><div class="topline"><button class="back" onclick="go('home')">← Back</button><span class="tiny">Lifestyle</span></div>
+<h2>Meals & activity</h2><div class="tabs" id="lifeTabs" style="margin-top:10px"><button class="active" onclick="pickTab(this);lifeTab('m')">Meals</button><button onclick="pickTab(this);lifeTab('a')">Activity</button></div>
+<div class="panel" id="mealsBox"><div class="field"><label>Breakfast</label><input class="control" placeholder="Tap to add"></div><div class="field"><label>Lunch</label><input class="control" placeholder="Tap to add"></div><div class="field"><label>Dinner</label><input class="control" placeholder="Tap to add"></div><div class="field"><label>Snack</label><input class="control" placeholder="Optional"></div></div>
+<div class="panel" id="actBox" style="display:none"><div class="field"><label>Activity</label><select class="control"><option>Walk</option><option>Cycling</option><option>Swimming</option><option>Other</option></select></div><div class="field"><label>Minutes</label><input class="control" type="number" value="30"></div></div>
+<button class="btn full" style="margin-top:auto" onclick="toast('Saved.');go('home')">Save →</button></section>
+<div class="toast" id="toast"></div>
+</main></div>
+<script>
+const $=id=>document.getElementById(id);
+let readingType='Glucose',checkStep=1,checkAnswers={};
+function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active');window.scrollTo(0,0);if(id==='home')refreshHome();if(id==='profile'&&localStorage.getItem('fis_name'))$('profileName').value=localStorage.getItem('fis_name');}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
+function selectOne(group,el){$(group).querySelectorAll('.role-card,.choice-card').forEach(x=>x.classList.remove('selected'));el.classList.add('selected')}
+function toggleCard(el){el.classList.toggle('selected');el.querySelector('.check').textContent=el.classList.contains('selected')?'✓':''}
+function login(){const email=$('loginEmail').value.trim();if(!email||!$('loginPass').value){toast('Enter your email and password to continue.');return}localStorage.setItem('fis_email',email);go(localStorage.getItem('fis_setup')?'home':'role')}
+function passwordStrength(){let p=$('regPass').value,s=(p.length>=8?1:0)+(/[A-Z]/.test(p)&&/[0-9]/.test(p)?1:0)+(/[^A-Za-z0-9]/.test(p)?1:0);['pw1','pw2','pw3'].forEach((id,i)=>$(id).className=i<s?'on':'');$('pwHint').textContent=s===3?'Strong password':s===2?'Good password strength':'Use at least 8 characters'}
+function register(){let n=$('regName').value.trim(),e=$('regEmail').value.trim(),p=$('regPass').value;if(!n||!e||!p){toast('Please complete all required fields.');return}if(p.length<8){toast('Password must be at least 8 characters.');return}if(p!==$('regConfirm').value){toast('Passwords do not match.');return}localStorage.setItem('fis_name',n);localStorage.setItem('fis_email',e);localStorage.setItem('fis_demo_password',p);go('role')}
+function saveRole(){let v=$('roles').querySelector('.selected').dataset.value;localStorage.setItem('fis_role',v);if(v!=='Patient'){toast('Caregiver and Doctor screens come in the next phase.');return}go('profile')}
+function saveProfile(){let n=$('profileName').value.trim();if(!n){toast('Please enter your full name.');return}localStorage.setItem('fis_name',n);['dob','gender','height','weight','emergency'].forEach(k=>localStorage.setItem('fis_'+k,$(k).value));go('conditions')}
+function saveDiabetes(){localStorage.setItem('fis_diabetes',$('diabetesChoices').querySelector('.selected').dataset.value);localStorage.setItem('fis_setup','1');go('home');toast('Your profile is ready!')}
+function finishSetup(){let c=[...$('conditionsList').querySelectorAll('.selected')].map(x=>x.dataset.value);localStorage.setItem('fis_conditions',JSON.stringify(c));if(c.includes('Diabetes')){go('diabetes');return}localStorage.setItem('fis_setup','1');go('home');toast('Your profile is ready!')}
+function refreshHome(){let n=localStorage.getItem('fis_name')||'there';$('homeName').textContent='Welcome, '+n.split(' ')[0]+'!';let v=localStorage.getItem('fis_latest_glucose');if(v){$('latestGlucose').innerHTML=v+' <small>mg/dL</small>';$('glucoseStatus').textContent=Number(v)<70?'Below target':Number(v)>180?'Above target':'Recently recorded'}$('checkinStatus').textContent=localStorage.getItem('fis_checkin')?'Done':'Pending'}
+function setReadingType(btn,type){readingType=type;document.querySelectorAll('#readingTabs button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');$('glucoseForm').style.display=type==='Glucose'?'block':'none';$('bpForm').style.display=type==='Blood pressure'?'block':'none';$('weightForm').style.display=type==='Weight'?'block':'none'}
+function saveReading(){let val;if(readingType==='Glucose'){val=$('glucoseValue').value;if(!val||Number(val)<=0){toast('Enter a valid glucose reading.');return}localStorage.setItem('fis_latest_glucose',val)}else if(readingType==='Blood pressure'){if(!$('sys').value||!$('dia').value){toast('Enter both blood pressure values.');return}val=$('sys').value+'/'+$('dia').value}else{val=$('weightValue').value;if(!val){toast('Enter your weight.');return}}
+let arr=JSON.parse(localStorage.getItem('fis_readings')||'[]');arr.unshift({type:readingType,value:val,date:new Date().toISOString(),time:$('readingTime').value,note:$('readingNote').value});localStorage.setItem('fis_readings',JSON.stringify(arr));toast(readingType+' reading saved on this device.');$('glucoseValue').value='';$('sys').value='';$('dia').value='';$('weightValue').value='';$('readingNote').value='';go('home')}
+function nextCheckin(){
+  if(checkStep===1){
+    checkAnswers.mood=$('moodOptions').querySelector('.selected')?.dataset.value||'Okay';
+    checkAnswers.note=$('moodNote').value; checkStep=2;
+    $('checkinPanel').innerHTML=`<h3>How was your sleep last night?</h3><div class="stack" id="sleepOptions">
+      <div class="choice-card" data-value="Good" onclick="selectOne('sleepOptions',this)"><div class="round-icon">🌙</div><div class="card-copy"><b>Good</b></div><div class="radio"></div></div>
+      <div class="choice-card selected" data-value="Average" onclick="selectOne('sleepOptions',this)"><div class="round-icon">😴</div><div class="card-copy"><b>Average</b></div><div class="radio"></div></div>
+      <div class="choice-card" data-value="Poor" onclick="selectOne('sleepOptions',this)"><div class="round-icon">🌧️</div><div class="card-copy"><b>Poor</b></div><div class="radio"></div></div></div>
+      <div class="small-note" style="margin-top:15px">Your answers help you notice patterns over time.</div>`;
+    $('cp2').classList.add('on');
+  } else if(checkStep===2){
+    checkAnswers.sleep=$('sleepOptions').querySelector('.selected')?.dataset.value||'Average'; checkStep=3;
+    $('checkinPanel').innerHTML=`<h3>Did you take your medication today?</h3><div class="stack" id="medOptions">
+      <div class="choice-card selected" data-value="All" onclick="selectOne('medOptions',this)"><div class="round-icon">💊</div><div class="card-copy"><b>Yes, all of them</b></div><div class="radio"></div></div>
+      <div class="choice-card" data-value="Some" onclick="selectOne('medOptions',this)"><div class="round-icon">➖</div><div class="card-copy"><b>Some of them</b></div><div class="radio"></div></div>
+      <div class="choice-card" data-value="None" onclick="selectOne('medOptions',this)"><div class="round-icon">○</div><div class="card-copy"><b>Not yet</b></div><div class="radio"></div></div></div>`;
+    $('cp3').classList.add('on');
+  } else {
+    checkAnswers.medication=$('medOptions').querySelector('.selected')?.dataset.value||'All';
+    localStorage.setItem('fis_checkin',JSON.stringify({...checkAnswers,date:new Date().toISOString()}));
+    toast('Daily check-in saved.'); checkStep=1; go('home');
+  }
+}
+
+let meds=[{n:'Metformin 500 mg',t:'8:00 AM',d:1},{n:'Amlodipine 5 mg',t:'9:00 PM',d:0},{n:'Inhaler',t:'As needed',d:0}];
+function renderMeds(){$('medList').innerHTML=meds.map((m,i)=>`<div class="choice-card ${m.d?'selected':''}" onclick="meds[${i}].d^=1;renderMeds()"><div class="round-icon">💊</div><div class="card-copy"><b>${m.n}</b><small>${m.t} · ${m.d?'Taken':'Not yet'}</small></div><div class="check">${m.d?'✓':''}</div></div>`).join('');$('medCount').textContent=meds.filter(m=>m.d).length+' of '+meds.length+' taken'}
+function saveMed(){let n=$('mName').value.trim();if(!n){toast('Enter the medicine name.');return}meds.push({n:n+' '+$('mDose').value,t:$('mTime').value,d:0});$('mName').value='';$('mDose').value='';toast('Medicine added.');go('meds')}
+function togDev(el){el.classList.toggle('selected');let on=el.classList.contains('selected');el.querySelector('.check').textContent=on?'✓':'';el.querySelector('small').textContent=on?'Connected · synced just now':'Not connected · tap to connect'}
+function pickTab(b){b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('active'));b.classList.add('active')}
+function lifeTab(t){$('mealsBox').style.display=t==='m'?'block':'none';$('actBox').style.display=t==='a'?'block':'none'}
+const _go=go;go=function(id){_go(id);if(id==='meds')renderMeds();if(id==='home')$('medStat').textContent=meds.length;$('jump').value=id}
+renderMeds();
+$('readingDate').value=new Date().toISOString().slice(0,16);
+</script>
+</body></html>
