@@ -55,3 +55,9 @@ lib/
 | ![Patient Home](docs/screenshots/09_patient_home.png) | ![Caregiver Home](docs/screenshots/26_caregiver_home.png) | ![Doctor Patients](docs/screenshots/32_doctor_my_patients.png) | ![AI Assistant](docs/screenshots/18_ai.png) |
 
 > **Note (Phase 2 Scope):** No backend, REST APIs, or external databases are used. All data is local mock data in Dart.
+
+## Documentation
+
+- [Phase 2 Documentation (Markdown)](docs/Group_E_Phase2_Documentation.md)
+- [Phase 2 Report (DOCX)](docs/Group_E_Phase2.docx)
+- [UI Screenshots](docs/screenshots/)
