@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -15,9 +16,14 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(seconds: 2), () {
-      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        Navigator.pushReplacementNamed(context, '/onboarding');
+    Timer(const Duration(seconds: 2), () async {
+      final restoredRoute = await AppState.instance.tryRestoreSession();
+      if (!mounted) return;
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        Navigator.pushReplacementNamed(
+          context,
+          restoredRoute ?? '/onboarding',
+        );
       }
     });
   }
@@ -267,18 +273,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () => setState(() => obscure = !obscure),
                     ),
                   ),
-                  validator: (v) => v == null || v.length < 6
-                      ? 'Password must be at least 6 characters'
+                  validator: (v) => v == null || v.length < 8
+                      ? 'Password must be at least 8 characters'
                       : null,
                 ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Password reset link will be sent'),
-                      ),
-                    ),
+                    onPressed: () => _showForgotPasswordDialog(context),
                     child: const Text('Forgot password?'),
                   ),
                 ),
@@ -289,20 +291,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       : () async {
                           if (!form.currentState!.validate()) return;
                           setState(() => loading = true);
-                          await Future.delayed(
-                            const Duration(milliseconds: 700),
-                          );
-                          if (!context.mounted) return;
-                          setState(() => loading = false);
-                          AppState.instance.isLoggedIn = true;
-                          Navigator.pushReplacementNamed(
-                            context,
-                            AppState.instance.role == 'Caregiver'
-                                ? '/caregiver-home'
-                                : AppState.instance.role == 'Doctor'
-                                ? '/doctor-home'
-                                : '/home',
-                          );
+                          try {
+                            final nextRoute =
+                                await AppState.instance.loginWithEmail(
+                              emailInput: email.text,
+                              password: password.text,
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pushReplacementNamed(context, nextRoute);
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) {
+                              setState(() => loading = false);
+                            }
+                          }
                         },
                   child: loading
                       ? const SizedBox(
@@ -333,12 +337,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    AppState.instance.isLoggedIn = true;
-                    AppState.instance.name = 'Ahmed Hassan';
-                    AppState.instance.email = 'ahmed@gmail.com';
-                    Navigator.pushReplacementNamed(context, '/role');
-                  },
+                  onPressed: loading
+                      ? null
+                      : () => _showGoogleSignInDialog(context, title: 'Google Sign-In'),
                   icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
                   label: const Text('Continue with Google'),
                   style: OutlinedButton.styleFrom(
@@ -431,10 +432,10 @@ class _LoginScreenState extends State<LoginScreen> {
     String route,
     String roleName,
   ) => OutlinedButton(
-    onPressed: () {
-      AppState.instance.isLoggedIn = true;
-      AppState.instance.role = roleName;
+    onPressed: () async {
+      await AppState.instance.enterDemoMode(roleName);
       AppState.instance.profileSetupComplete = true;
+      if (!context.mounted) return;
       Navigator.pushReplacementNamed(context, route);
     },
     style: OutlinedButton.styleFrom(
@@ -446,6 +447,168 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
     child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
   );
+
+  Future<void> _showForgotPasswordDialog(BuildContext context) async {
+    final emailCtrl = TextEditingController(text: email.text);
+    final codeCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    var stepReset = false;
+    var submitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(stepReset ? 'Enter Reset Code' : 'Forgot Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: emailCtrl,
+                enabled: !stepReset,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Account email'),
+              ),
+              if (stepReset) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '6-digit reset code',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'New password (min 8 chars)',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        if (!stepReset) {
+                          await AppState.instance.authApi.forgotPassword(
+                            email: emailCtrl.text,
+                          );
+                          setDialogState(() => stepReset = true);
+                        } else {
+                          await AppState.instance.authApi.resetPassword(
+                            email: emailCtrl.text,
+                            code: codeCtrl.text,
+                            newPassword: newPassCtrl.text,
+                          );
+                          if (!dialogCtx.mounted || !context.mounted) return;
+                          Navigator.pop(dialogCtx);
+                          showSuccessSnackBar(
+                            context,
+                            'Password updated. Please login.',
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          showErrorSnackBar(context, e);
+                        }
+                      } finally {
+                        if (ctx.mounted) {
+                          setDialogState(() => submitting = false);
+                        }
+                      }
+                    },
+              child: Text(stepReset ? 'Reset Password' : 'Send Code'),
+            ),
+          ],
+        ),
+      ),
+    );
+    emailCtrl.dispose();
+    codeCtrl.dispose();
+    newPassCtrl.dispose();
+  }
+
+  Future<void> _showGoogleSignInDialog(
+    BuildContext context, {
+    String title = 'Google Sign-In',
+  }) =>
+      _showGoogleOAuthDialog(context, title: title);
+}
+
+Future<void> _showGoogleOAuthDialog(
+  BuildContext context, {
+  String title = 'Google Sign-In',
+}) async {
+  final tokenCtrl = TextEditingController();
+  var submitting = false;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogCtx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Paste a Google ID token from OAuth sign-in to verify via POST /auth/google.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: tokenCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Google ID Token',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: submitting
+                ? null
+                : () async {
+                    if (tokenCtrl.text.trim().isEmpty) return;
+                    setDialogState(() => submitting = true);
+                    try {
+                      final route = await AppState.instance
+                          .loginWithGoogleToken(tokenCtrl.text);
+                      if (!dialogCtx.mounted || !context.mounted) return;
+                      Navigator.pop(dialogCtx);
+                      Navigator.pushReplacementNamed(context, route);
+                    } catch (e) {
+                      if (context.mounted) {
+                        showErrorSnackBar(context, e);
+                      }
+                    } finally {
+                      if (ctx.mounted) {
+                        setDialogState(() => submitting = false);
+                      }
+                    }
+                  },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    ),
+  );
+  tokenCtrl.dispose();
 }
 
 class RegisterScreen extends StatefulWidget {
@@ -462,6 +625,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final confirmPassword = TextEditingController();
   bool obscure = true;
   bool obscureConfirm = true;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -526,8 +690,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     hintText: 'Enter your full name',
                     prefixIcon: Icon(Icons.person_outline),
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().length < 2
+                      ? 'Full name must be at least 2 characters'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -560,8 +725,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onPressed: () => setState(() => obscure = !obscure),
                     ),
                   ),
-                  validator: (v) => v == null || v.length < 6
-                      ? 'Password must be at least 6 characters'
+                  validator: (v) => v == null || v.length < 8
+                      ? 'Password must be at least 8 characters'
                       : null,
                 ),
                 if (password.text.isNotEmpty) ...[
@@ -615,29 +780,55 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: () {
-                    if (!form.currentState!.validate()) return;
-                    AppState.instance.name = name.text.trim();
-                    AppState.instance.email = email.text.trim();
-                    Navigator.pushReplacementNamed(context, '/role');
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Create account'),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 18),
-                    ],
-                  ),
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          if (!form.currentState!.validate()) return;
+                          setState(() => loading = true);
+                          try {
+                            final nextRoute =
+                                await AppState.instance.registerWithEmail(
+                              fullName: name.text,
+                              emailInput: email.text,
+                              password: password.text,
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pushReplacementNamed(context, nextRoute);
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) {
+                              setState(() => loading = false);
+                            }
+                          }
+                        },
+                  child: loading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text('Create account'),
+                            SizedBox(width: 8),
+                            Icon(Icons.arrow_forward_rounded, size: 18),
+                          ],
+                        ),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    AppState.instance.isLoggedIn = true;
-                    AppState.instance.name = 'Ahmed Hassan';
-                    AppState.instance.email = 'ahmed@gmail.com';
-                    Navigator.pushReplacementNamed(context, '/role');
-                  },
+                  onPressed: loading
+                      ? null
+                      : () => _showGoogleOAuthDialog(
+                            context,
+                            title: 'Continue with Google',
+                          ),
                   icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
                   label: const Text('Continue with Google'),
                   style: OutlinedButton.styleFrom(
@@ -680,6 +871,7 @@ class RoleSelectionScreen extends StatefulWidget {
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   String role = 'Patient';
+  bool loading = false;
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -774,18 +966,40 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 ),
               ),
               ElevatedButton(
-                onPressed: () {
-                  AppState.instance.role = role;
-                  Navigator.pushNamed(
-                    context,
-                    role == 'Patient'
-                        ? '/profile'
-                        : role == 'Caregiver'
-                        ? '/caregiver-profile'
-                        : '/doctor-profile',
-                  );
-                },
-                child: const Text('Continue'),
+                onPressed: loading
+                    ? null
+                    : () async {
+                        setState(() => loading = true);
+                        try {
+                          await AppState.instance.selectRoleApi(role);
+                          if (!context.mounted) return;
+                          Navigator.pushNamed(
+                            context,
+                            role == 'Patient'
+                                ? '/profile'
+                                : role == 'Caregiver'
+                                ? '/caregiver-profile'
+                                : '/doctor-profile',
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          showErrorSnackBar(context, e);
+                        } finally {
+                          if (mounted) {
+                            setState(() => loading = false);
+                          }
+                        }
+                      },
+                child: loading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Continue'),
               ),
             ],
           ),

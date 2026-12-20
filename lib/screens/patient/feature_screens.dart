@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
 
 AppBar pageHeader(String title) => AppBar(title: Text(title));
 
@@ -25,6 +26,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   String? selectedGender = AppState.instance.gender.isEmpty
       ? null
       : AppState.instance.gender;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -136,8 +138,13 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                           hintText: 'Enter height',
                           prefixIcon: Icon(Icons.straighten_outlined),
                         ),
-                        validator: (v) =>
-                            v == null || v.trim().isEmpty ? 'Required' : null,
+                        validator: (v) {
+                          final val = double.tryParse(v?.trim() ?? '');
+                          if (val == null || val < 40 || val > 260) {
+                            return '40–260';
+                          }
+                          return null;
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -150,8 +157,13 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                           hintText: 'Enter weight',
                           prefixIcon: Icon(Icons.monitor_weight_outlined),
                         ),
-                        validator: (v) =>
-                            v == null || v.trim().isEmpty ? 'Required' : null,
+                        validator: (v) {
+                          final val = double.tryParse(v?.trim() ?? '');
+                          if (val == null || val < 10 || val > 400) {
+                            return '10–400';
+                          }
+                          return null;
+                        },
                       ),
                     ),
                   ],
@@ -168,25 +180,48 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: () {
-                    if (!form.currentState!.validate()) return;
-                    AppState.instance.name = name.text.trim();
-                    AppState.instance.dateOfBirth = dobController.text.trim();
-                    AppState.instance.gender = selectedGender ?? 'Male';
-                    AppState.instance.height = height.text.trim();
-                    AppState.instance.weight = weight.text.trim();
-                    AppState.instance.emergencyContact = emergency.text.trim();
-                    AppState.instance.profileSetupComplete = true;
-                    Navigator.pushNamed(context, '/conditions');
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Continue'),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 18),
-                    ],
-                  ),
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          if (!form.currentState!.validate()) return;
+                          setState(() => loading = true);
+                          try {
+                            await AppState.instance.savePatientProfileApi(
+                              fullName: name.text.trim(),
+                              dob: dobController.text.trim(),
+                              uiGender: selectedGender ?? 'Male',
+                              heightCm: double.parse(height.text.trim()),
+                              weightKg: double.parse(weight.text.trim()),
+                              emergency: emergency.text.trim(),
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pushNamed(context, '/conditions');
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) {
+                              setState(() => loading = false);
+                            }
+                          }
+                        },
+                  child: loading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text('Continue'),
+                            SizedBox(width: 8),
+                            Icon(Icons.arrow_forward_rounded, size: 18),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -205,6 +240,7 @@ class ConditionSelectionScreen extends StatefulWidget {
 }
 
 class _ConditionSelectionScreenState extends State<ConditionSelectionScreen> {
+  bool loading = false;
   final List<(String title, String? subtitle, IconData icon)> choices = const [
     ('Diabetes', 'Type 1 / Type 2', Icons.water_drop_outlined),
     ('Hypertension', null, Icons.speed_outlined),
@@ -335,35 +371,60 @@ class _ConditionSelectionScreenState extends State<ConditionSelectionScreen> {
                 ),
               ),
               ElevatedButton(
-                onPressed: () {
-                  if (AppState.instance.conditions.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Please select at least one health condition to continue.',
+                onPressed: loading
+                    ? null
+                    : () async {
+                        if (AppState.instance.conditions.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Please select at least one health condition to continue.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        if (AppState.instance.conditions.contains('Diabetes')) {
+                          Navigator.pushNamed(context, '/diabetes');
+                          return;
+                        }
+                        setState(() => loading = true);
+                        try {
+                          await AppState.instance.savePatientConditionsApi(
+                            uiConditions: AppState.instance.conditions,
+                          );
+                          if (!context.mounted) return;
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            '/home',
+                            (_) => false,
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          showErrorSnackBar(context, e);
+                        } finally {
+                          if (mounted) {
+                            setState(() => loading = false);
+                          }
+                        }
+                      },
+                child: loading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Continue'),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
                       ),
-                    );
-                    return;
-                  }
-                  if (AppState.instance.conditions.contains('Diabetes')) {
-                    Navigator.pushNamed(context, '/diabetes');
-                  } else {
-                    Navigator.pushNamedAndRemoveUntil(
-                      context,
-                      '/home',
-                      (_) => false,
-                    );
-                  }
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Continue'),
-                    SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded, size: 18),
-                  ],
-                ),
               ),
             ],
           ),
@@ -380,6 +441,7 @@ class DiabetesTypeScreen extends StatefulWidget {
 }
 
 class _DiabetesTypeScreenState extends State<DiabetesTypeScreen> {
+  bool loading = false;
   final List<(String title, String subtitle)> types = const [
     ('Type 1 Diabetes', 'Glucose + insulin dose tracking'),
     ('Type 2 Diabetes', 'Glucose + medication tracking'),
@@ -477,22 +539,49 @@ class _DiabetesTypeScreenState extends State<DiabetesTypeScreen> {
                 ),
               ),
               ElevatedButton(
-                onPressed: () {
-                  if (AppState.instance.diabetesType.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please select an option to continue'),
-                      ),
-                    );
-                    return;
-                  }
-                  Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    '/home',
-                    (_) => false,
-                  );
-                },
-                child: const Text('Continue'),
+                onPressed: loading
+                    ? null
+                    : () async {
+                        if (AppState.instance.diabetesType.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Please select an option to continue'),
+                            ),
+                          );
+                          return;
+                        }
+                        setState(() => loading = true);
+                        try {
+                          await AppState.instance.savePatientConditionsApi(
+                            uiConditions: AppState.instance.conditions,
+                            uiDiabetesType: AppState.instance.diabetesType,
+                          );
+                          if (!context.mounted) return;
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            '/home',
+                            (_) => false,
+                          );
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          showErrorSnackBar(context, e);
+                        } finally {
+                          if (mounted) {
+                            setState(() => loading = false);
+                          }
+                        }
+                      },
+                child: loading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Continue'),
               ),
             ],
           ),
