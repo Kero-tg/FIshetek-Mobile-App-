@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
+import '../../widgets/api_feedback.dart';
 import 'health_screens.dart';
 
 class AlertItem {
@@ -14,6 +15,7 @@ class AlertItem {
   final Color iconBgColor;
   final Color titleColor;
   final bool hasCallButton;
+  final int? sourceAlertIndex;
 
   const AlertItem({
     required this.title,
@@ -26,6 +28,7 @@ class AlertItem {
     required this.iconBgColor,
     required this.titleColor,
     this.hasCallButton = false,
+    this.sourceAlertIndex,
   });
 }
 
@@ -84,37 +87,75 @@ class _AlertsScreenState extends State<AlertsScreen> {
   ];
 
   List<AlertItem> get filteredAlerts {
-    final mapped = AppState.instance.notificationsFor('Patient').map((n) {
-      final isCrit = n.category == 'Critical';
-      final isReq = n.category == 'Request';
-      final isPlan = n.category == 'Plan';
-      return AlertItem(
-        title: n.title,
-        readingText: n.time,
-        description: n.detail,
-        time: n.time,
-        category: isCrit ? 'Critical' : 'Reminders',
-        icon: isCrit
-            ? Icons.warning_amber_rounded
-            : isReq
-            ? Icons.person_add_alt_1_outlined
-            : isPlan
-            ? Icons.assignment_outlined
-            : Icons.medication_outlined,
-        iconColor: isCrit
-            ? const Color(0xFFB3261E)
-            : isReq || isPlan
-            ? _tealColor
-            : const Color(0xFFD99B26),
-        iconBgColor: isCrit
-            ? const Color(0xFFFDECEC)
-            : isReq || isPlan
-            ? _mintColor
-            : const Color(0xFFFCF0D4),
-        titleColor: isCrit ? const Color(0xFF9E2019) : _darkText,
-        hasCallButton: isCrit,
-      );
-    }).toList();
+    final state = AppState.instance;
+    final List<AlertItem> mapped;
+    if (!state.isDemoMode || state.alerts.isNotEmpty) {
+      mapped = state.alerts.asMap().entries.map((entry) {
+        final a = entry.value;
+        final severity = (a['severity'] ?? 'Warning').toString();
+        final isCrit = severity == 'Critical';
+        final ack = a['acknowledged'] == 'true';
+        return AlertItem(
+          title: a['title'] ?? 'Health Alert',
+          readingText: a['time'] ?? 'Just now',
+          description: ack
+              ? '${a['detail'] ?? ''}\nAcknowledged'
+              : (a['detail'] ?? ''),
+          time: a['time'] ?? '',
+          category: isCrit ? 'Critical' : 'Reminders',
+          icon: isCrit
+              ? Icons.warning_amber_rounded
+              : severity == 'Warning'
+              ? Icons.monitor_heart_outlined
+              : Icons.notifications_active_outlined,
+          iconColor: isCrit
+              ? const Color(0xFFB3261E)
+              : severity == 'Warning'
+              ? const Color(0xFFD99B26)
+              : _tealColor,
+          iconBgColor: isCrit
+              ? const Color(0xFFFDECEC)
+              : severity == 'Warning'
+              ? const Color(0xFFFCF0D4)
+              : _mintColor,
+          titleColor: isCrit ? const Color(0xFF9E2019) : _darkText,
+          hasCallButton: isCrit,
+          sourceAlertIndex: entry.key,
+        );
+      }).toList();
+    } else {
+      mapped = state.notificationsFor('Patient').map((n) {
+        final isCrit = n.category == 'Critical';
+        final isReq = n.category == 'Request';
+        final isPlan = n.category == 'Plan';
+        return AlertItem(
+          title: n.title,
+          readingText: n.time,
+          description: n.detail,
+          time: n.time,
+          category: isCrit ? 'Critical' : 'Reminders',
+          icon: isCrit
+              ? Icons.warning_amber_rounded
+              : isReq
+              ? Icons.person_add_alt_1_outlined
+              : isPlan
+              ? Icons.assignment_outlined
+              : Icons.medication_outlined,
+          iconColor: isCrit
+              ? const Color(0xFFB3261E)
+              : isReq || isPlan
+              ? _tealColor
+              : const Color(0xFFD99B26),
+          iconBgColor: isCrit
+              ? const Color(0xFFFDECEC)
+              : isReq || isPlan
+              ? _mintColor
+              : const Color(0xFFFCF0D4),
+          titleColor: isCrit ? const Color(0xFF9E2019) : _darkText,
+          hasCallButton: isCrit,
+        );
+      }).toList();
+    }
 
     if (selectedFilter == 'All') {
       return mapped;
@@ -142,10 +183,20 @@ class _AlertsScreenState extends State<AlertsScreen> {
                 const SizedBox(height: 16),
                 _buildFilterTabs(),
                 const SizedBox(height: 18),
-                for (final alert in filteredAlerts) ...[
-                  _buildAlertCard(alert),
+                for (int i = 0; i < filteredAlerts.length; i++) ...[
+                  _buildAlertCard(filteredAlerts[i], i),
                   const SizedBox(height: 14),
                 ],
+                if (filteredAlerts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        'No alerts match this filter.',
+                        style: TextStyle(color: _mutedText),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -196,8 +247,17 @@ class _AlertsScreenState extends State<AlertsScreen> {
         ),
         const Spacer(),
         IconButton(
-          onPressed: () {
+          tooltip: 'Mark notifications read',
+          onPressed: () async {
             setState(() => selectedFilter = 'All');
+            await AppState.instance.markAllNotificationsReadApi('Patient');
+            if (!mounted) return;
+            await AppState.instance.loadAlerts(
+              patientId: AppState.instance.userId,
+            );
+            if (mounted) {
+              showSuccessSnackBar(context, 'Alerts refreshed');
+            }
           },
           icon: const Icon(
             Icons.notifications_none_rounded,
@@ -270,7 +330,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
     );
   }
 
-  Widget _buildAlertCard(AlertItem alert) {
+  Widget _buildAlertCard(AlertItem alert, int idx) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -360,7 +420,36 @@ class _AlertsScreenState extends State<AlertsScreen> {
                     ),
                     const SizedBox(width: 10),
                     if (alert.hasCallButton)
-                      _buildCallButton()
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (alert.sourceAlertIndex != null &&
+                              alert.sourceAlertIndex! <
+                                  AppState.instance.alerts.length &&
+                              AppState.instance.alerts[alert.sourceAlertIndex!]
+                                      ['acknowledged'] !=
+                                  'true')
+                            TextButton(
+                              onPressed: () async {
+                                try {
+                                  await AppState.instance.dismissAlertApi(
+                                    alert.sourceAlertIndex!,
+                                  );
+                                  if (mounted) {
+                                    showSuccessSnackBar(
+                                      context,
+                                      'Alert acknowledged',
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (mounted) showErrorSnackBar(context, e);
+                                }
+                              },
+                              child: const Text('Dismiss'),
+                            ),
+                          _buildCallButton(),
+                        ],
+                      )
                     else
                       _buildArrowButton(alert),
                   ],

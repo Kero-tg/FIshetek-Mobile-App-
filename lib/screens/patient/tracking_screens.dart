@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
 
 AppBar trackingHeader(String title) => AppBar(title: Text(title));
 
@@ -16,19 +17,33 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
 
   Future<void> _syncNow() async {
     setState(() => _syncing = true);
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
-    setState(() {
-      _syncing = false;
-      for (final d in AppState.instance.connectedDevices) {
-        if (d['connected'] == true) {
-          d['lastSync'] = 'Synced just now';
+    try {
+      final devices = AppState.instance.connectedDevices;
+      var syncedAny = false;
+      for (var i = 0; i < devices.length; i++) {
+        if (devices[i]['connected'] == true) {
+          await AppState.instance.syncDeviceApi(i);
+          syncedAny = true;
         }
       }
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('All connected devices synced!')),
-    );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            syncedAny
+                ? 'All connected devices synced!'
+                : 'No connected devices to sync.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) {
+        setState(() => _syncing = false);
+      }
+    }
   }
 
   Future<void> _addDeviceDialog() async {
@@ -99,14 +114,18 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
       ),
     );
     if (added == true && nameCtrl.text.trim().isNotEmpty) {
-      setState(() {
-        AppState.instance.connectedDevices.add({
-          'name': nameCtrl.text.trim(),
-          'type': type,
-          'connected': true,
-          'lastSync': 'Synced just now',
-        });
-      });
+      try {
+        await AppState.instance.registerDeviceApi(
+          deviceName: nameCtrl.text.trim(),
+          deviceType: type,
+        );
+        if (mounted) {
+          setState(() {});
+          showSuccessSnackBar(context, 'Device registered');
+        }
+      } catch (e) {
+        if (mounted) showErrorSnackBar(context, e);
+      }
     }
     nameCtrl.dispose();
   }
@@ -387,7 +406,51 @@ class _MedicationManagementScreenState
                         m['name']!,
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
-                      subtitle: Text('${m['dose']} · ${m['time']}'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${m['dose']} · ${m['time']}'),
+                          const SizedBox(height: 6),
+                          if (m['taken'] != 'true')
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                try {
+                                  final res =
+                                      await AppState.instance.logDoseApi(i);
+                                  if (!context.mounted) return;
+                                  setState(() {});
+                                  final pts = res['points_earned'] ?? 5;
+                                  showSuccessSnackBar(
+                                    context,
+                                    'Marked ${m['name']} as taken · +$pts pts',
+                                  );
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    showErrorSnackBar(context, e);
+                                  }
+                                }
+                              },
+                              icon: const Icon(Icons.check_rounded, size: 16),
+                              label: const Text('Take Now'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                              ),
+                            )
+                          else
+                            const Text(
+                              'Taken today',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                        ],
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -402,9 +465,17 @@ class _MedicationManagementScreenState
                           IconButton(
                             tooltip: 'Delete medication',
                             icon: const Icon(Icons.delete_outline),
-                            onPressed: () => setState(() {
-                              AppState.instance.medications.removeAt(i);
-                            }),
+                            onPressed: () async {
+                              try {
+                                await AppState.instance
+                                    .deleteMedicationApi(i);
+                                if (mounted) setState(() {});
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showErrorSnackBar(context, e);
+                                }
+                              }
+                            },
                           ),
                         ],
                       ),
@@ -429,6 +500,15 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
   final dose = TextEditingController();
   TimeOfDay time = const TimeOfDay(hour: 8, minute: 0);
   String frequency = 'Once daily';
+  String medForm = 'pill';
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    dose.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -497,20 +577,46 @@ class _AddMedicationScreenState extends State<AddMedicationScreen> {
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: () {
-                    if (!form.currentState!.validate()) return;
-                    AppState.instance.medications.add({
-                      'name': name.text,
-                      'dose': dose.text,
-                      'time': time.format(context),
-                      'frequency': frequency,
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Medication added')),
-                    );
-                    Navigator.pop(context);
-                  },
-                  child: const Text('Add Medication'),
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          if (!form.currentState!.validate()) return;
+                          setState(() => _saving = true);
+                          try {
+                            final hhmm =
+                                '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+                            final uiRepeat = frequency == 'Once daily'
+                                ? 'Daily'
+                                : frequency;
+                            await AppState.instance.createMedicationApi(
+                              medName: name.text.trim(),
+                              dose: dose.text.trim(),
+                              uiForm: medForm,
+                              uiRepeat: uiRepeat,
+                              rawTime: hhmm,
+                            );
+                            if (!context.mounted) return;
+                            showSuccessSnackBar(context, 'Medication added');
+                            Navigator.pop(context);
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) {
+                              setState(() => _saving = false);
+                            }
+                          }
+                        },
+                  child: _saving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Add Medication'),
                 ),
               ],
             ),
@@ -720,7 +826,7 @@ class _SymptomTrackingScreenState extends State<SymptomTrackingScreen> {
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 if (AppState.instance.symptoms.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -729,27 +835,28 @@ class _SymptomTrackingScreenState extends State<SymptomTrackingScreen> {
                   );
                   return;
                 }
-                AppState.instance.symptomSeverity = severity;
-                AppState.instance.symptomNotes = notesController.text.trim();
-                AppState.instance.symptomHistory.insert(0, {
-                  'symptoms': AppState.instance.symptoms.join(', '),
-                  'severity': severity,
-                  'notes': AppState.instance.symptomNotes,
-                  'time': 'Just now',
-                });
-                if (severity == 'Severe') {
-                  AppState.instance.alerts.insert(0, {
-                    'title': 'Critical: Severe symptoms',
-                    'detail':
-                        '${AppState.instance.symptoms.join(', ')} ($severity)',
-                    'time': 'Just now',
-                    'severity': 'Critical',
-                  });
+                try {
+                  final res = await AppState.instance.logSymptomApi(
+                    selectedSymptoms: AppState.instance.symptoms.toList(),
+                    severity: severity,
+                    note: notesController.text.trim(),
+                  );
+                  if (!context.mounted) return;
+                  final pts = res['points_earned'] ?? 10;
+                  showSuccessSnackBar(
+                    context,
+                    'Symptoms & severity saved · +$pts pts',
+                  );
+                  if (severity == 'Severe' ||
+                      res['alert_triggered']?['severity'] == 'Critical') {
+                    Navigator.pushReplacementNamed(context, '/critical-alerts');
+                  } else {
+                    Navigator.pop(context);
+                  }
+                } catch (e) {
+                  if (!context.mounted) return;
+                  showErrorSnackBar(context, e);
                 }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Symptoms & severity saved')),
-                );
-                Navigator.pop(context);
               },
               child: const Text('Save Symptoms'),
             ),
@@ -918,7 +1025,7 @@ class _LifestyleTrackingScreenState extends State<LifestyleTrackingScreen> {
     durCtrl.dispose();
   }
 
-  void _addMeal() {
+  Future<void> _addMeal() async {
     final name = mealNameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -926,34 +1033,43 @@ class _LifestyleTrackingScreenState extends State<LifestyleTrackingScreen> {
       );
       return;
     }
-    setState(() {
-      AppState.instance.mealsLog.insert(0, {
-        'meal': mealType,
-        'items': name,
-        'carbs': carbsController.text.trim().isEmpty
-            ? '—'
-            : '${carbsController.text.trim()}g',
-        'time': 'Just now',
+    final carbsRaw = carbsController.text.trim();
+    try {
+      await AppState.instance.logMealApi(
+        mealType: mealType,
+        items: name,
+        carbs: carbsRaw.isEmpty ? null : '${carbsRaw}g',
+      );
+      if (!mounted) return;
+      setState(() {
+        mealNameController.clear();
+        carbsController.clear();
       });
-      mealNameController.clear();
-      carbsController.clear();
-    });
+      showSuccessSnackBar(context, 'Meal logged (+5 pts)');
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    }
   }
 
-  void _addActivity() {
+  Future<void> _addActivity() async {
     final act = activityNameController.text.trim().isEmpty
         ? 'Walking'
         : activityNameController.text.trim();
-    setState(() {
-      AppState.instance.activityLog.insert(0, {
-        'activity': act,
-        'duration': '${exerciseMinutes.round()} min',
-        'intensity': activityIntensity,
-        'time': 'Just now',
+    try {
+      await AppState.instance.logActivityApi(
+        activityName: act,
+        durationMin: exerciseMinutes.round(),
+        uiIntensity: activityIntensity,
+      );
+      if (!mounted) return;
+      setState(() {
+        AppState.instance.lifestyleActivity = '${exerciseMinutes.round()} min';
+        activityNameController.clear();
       });
-      AppState.instance.lifestyleActivity = '${exerciseMinutes.round()} min';
-      activityNameController.clear();
-    });
+      showSuccessSnackBar(context, 'Activity logged (+10 pts)');
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    }
   }
 
   @override

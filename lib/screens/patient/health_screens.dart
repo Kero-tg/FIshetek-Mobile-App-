@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
 
 AppBar header(String title) => AppBar(title: Text(title));
 
@@ -65,22 +66,37 @@ class PatientHomeScreen extends StatefulWidget {
 
 class _PatientHomeScreenState extends State<PatientHomeScreen> {
   @override
-  Widget build(BuildContext context) {
-    final firstName = AppState.instance.name.trim().isEmpty
-        ? 'Ahmed'
-        : AppState.instance.name.trim().split(' ').first;
-    final latestGlucose = AppState.instance.glucoseReadings.isNotEmpty
-        ? AppState.instance.glucoseReadings.first
-        : null;
-    final glucoseVal = latestGlucose?['value']?.toString() ?? '104';
-    final glucoseStatus = latestGlucose?['status']?.toString() ?? 'Optimal';
-    final isHigh = glucoseStatus.contains('High') || glucoseStatus.contains('Low');
+  void initState() {
+    super.initState();
+    if (!AppState.instance.isDemoMode && AppState.instance.isLoggedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        AppState.instance.refreshPatientDashboard();
+      });
+    }
+  }
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          children: [
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final firstName = AppState.instance.name.trim().isEmpty
+            ? 'Ahmed'
+            : AppState.instance.name.trim().split(' ').first;
+        final glucoseVal = AppState.instance.latestGlucoseValue;
+        final glucoseStatus = AppState.instance.latestGlucoseStatus;
+        final isHigh = glucoseStatus.contains('High') ||
+            glucoseStatus.contains('Low') ||
+            glucoseStatus.contains('Critical') ||
+            glucoseStatus.contains('Warning');
+
+        return Scaffold(
+          body: SafeArea(
+            child: RefreshIndicator(
+              onRefresh: AppState.instance.refreshPatientDashboard,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                children: [
             Row(
               children: [
                 Container(
@@ -127,7 +143,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                         color: AppColors.text,
                         size: 26,
                       ),
-                      if (AppState.instance.alerts.isNotEmpty)
+                      if (AppState.instance.alerts.isNotEmpty ||
+                          AppState.instance.unreadNotificationCount > 0)
                         const Positioned(
                           right: 0,
                           top: 0,
@@ -400,8 +417,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             ),
           ],
         ),
+            ),
       ),
       bottomNavigationBar: const PatientBottomNav(currentIndex: 0),
+    );
+      },
     );
   }
 
@@ -460,6 +480,8 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
   final valueController = TextEditingController(text: '120');
   final diastolicController = TextEditingController(text: '80');
   final noteController = TextEditingController();
+  bool _saving = false;
+  bool _usedVoice = false;
 
   @override
   void dispose() {
@@ -554,6 +576,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
       setState(() {
         valueController.text = result;
         noteController.text = 'Logged via voice input';
+        _usedVoice = true;
       });
     }
   }
@@ -562,9 +585,10 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
     _saveReading(quick: true);
   }
 
-  void _saveReading({bool quick = false}) {
+  Future<void> _saveReading({bool quick = false}) async {
+    if (_saving) return;
     final raw = valueController.text.trim();
-    final numVal = num.tryParse(raw);
+    final numVal = double.tryParse(raw);
     if (numVal == null || numVal <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid positive number.')),
@@ -572,105 +596,136 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
       return;
     }
 
-    final status = _statusLabel;
-    final critical = _isCritical;
-
-    if (_tab == 0) {
-      AppState.instance.glucoseReadings.insert(0, {
-        'value': raw,
-        'tag': quick ? 'Quick log' : 'Manual',
-        'time': 'Just now',
-        'note': noteController.text.trim(),
-        'status': status,
-      });
-      AppState.instance.checkGlucoseThresholdAndNotify(
-        int.tryParse(raw) ?? 100,
-      );
-    } else if (_tab == 1) {
-      AppState.instance.bpReadings.insert(0, {
-        'systolic': raw,
-        'diastolic': diastolicController.text.trim(),
-        'time': 'Just now',
-        'note': noteController.text.trim(),
-        'status': status,
-      });
-      AppState.instance.addNotification(
-        title: 'Blood pressure logged',
-        detail:
-            '${AppState.instance.name} logged $raw/${diastolicController.text.trim()} mmHg ($status).',
-        category: critical ? 'Critical' : 'Reminder',
-        targetRole: 'All',
-      );
-    } else {
-      AppState.instance.weight = raw;
-      AppState.instance.weightReadings.insert(0, {
-        'value': raw,
-        'time': 'Just now',
-        'note': noteController.text.trim(),
-        'status': status,
-      });
-      AppState.instance.addNotification(
-        title: 'Weight logged',
-        detail: '${AppState.instance.name} logged weight $raw kg.',
-        category: 'Reminder',
-        targetRole: 'All',
-      );
+    double? diaVal;
+    if (_tab == 1) {
+      diaVal = double.tryParse(diastolicController.text.trim());
+      if (diaVal == null || diaVal <= 0 || numVal <= diaVal) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Systolic BP must be greater than diastolic BP.'),
+          ),
+        );
+        return;
+      }
     }
 
-    if (critical) {
-      AppState.instance.alerts.insert(0, {
-        'title': 'Critical: Dangerous reading',
-        'detail': _tab == 0
-            ? 'Glucose $raw mg/dL recorded just now'
-            : 'Blood pressure $raw/${diastolicController.text} mmHg recorded',
-        'time': 'Just now',
-        'severity': 'Critical',
-      });
-      showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.red),
-              SizedBox(width: 8),
-              Text('Critical Alert'),
+    setState(() => _saving = true);
+    try {
+      final vitalType = _tab == 0
+          ? 'glucose'
+          : _tab == 1
+          ? 'bp'
+          : 'weight';
+      final res = await AppState.instance.logVitalApi(
+        vitalType: vitalType,
+        valuePrimary: numVal,
+        valueSecondary: diaVal,
+        tag: _tab == 0 ? (quick ? 'Quick log' : 'Fasting') : null,
+        note: noteController.text.trim(),
+        source: _usedVoice ? 'voice' : 'manual',
+      );
+      if (!mounted) return;
+
+      final followUp = res['follow_up_prompt'];
+      final readingId = res['reading']?['id']?.toString();
+      if (followUp != null) {
+        await _showLowBpSymptomDialog(readingId);
+        if (!mounted) return;
+      }
+
+      final alert = res['alert_triggered'];
+      final alertSeverity =
+          alert is Map ? alert['severity']?.toString() : null;
+      if (alertSeverity == 'Critical') {
+        await showDialog<void>(
+          context: context,
+          builder: (dlgCtx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: AppColors.red),
+                SizedBox(width: 8),
+                Text('Critical Alert'),
+              ],
+            ),
+            content: Text(
+              'Your reading ($raw $_unit) is outside safe limits. Caregivers and doctors have been notified.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dlgCtx);
+                  Navigator.pushNamed(context, '/critical-alerts');
+                },
+                child: const Text('View Critical Alerts'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(dlgCtx);
+                  Navigator.pop(context);
+                },
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.red),
+                child: const Text('OK'),
+              ),
             ],
           ),
+        );
+        return;
+      }
+
+      final pts = res['points_earned'] ?? 10;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
           content: Text(
-            'Your reading ($raw $_unit) is outside safe limits. Caregivers have been notified.',
+            quick
+                ? 'One-tap quick log saved ($raw $_unit) · +$pts pts'
+                : 'Reading saved ($raw $_unit) · +$pts pts',
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pushNamed(context, '/alerts');
-              },
-              child: const Text('View Alerts'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pop(context);
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.red),
-              child: const Text('OK'),
-            ),
-          ],
         ),
       );
-      return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          quick
-              ? 'One-tap quick log saved ($raw $_unit)!'
-              : 'Reading saved ($raw $_unit)!',
+  Future<void> _showLowBpSymptomDialog(String? readingId) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        title: const Text('Low Blood Pressure Follow-up'),
+        content: const Text(
+          'Your blood pressure is below target. Are you feeling dizzy, lightheaded, or unusual fatigue?',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx, false),
+            child: const Text('No'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dlgCtx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.red),
+            child: const Text('Yes, I feel dizzy'),
+          ),
+        ],
       ),
     );
-    Navigator.pop(context);
+    if (yes == true) {
+      try {
+        await AppState.instance.logSymptomApi(
+          selectedSymptoms: const ['Dizziness', 'Fatigue'],
+          severity: 'Severe',
+          note: 'Reported after low BP reading',
+          readingId: readingId,
+        );
+      } catch (e) {
+        if (mounted) showErrorSnackBar(context, e);
+      }
+    }
   }
 
   @override
@@ -831,7 +886,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: _quickLog,
+                            onPressed: _saving ? null : _quickLog,
                             icon: const Icon(Icons.bolt_rounded, size: 18),
                             label: const Text('One-tap quick log'),
                             style: OutlinedButton.styleFrom(
@@ -868,15 +923,24 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: () => _saveReading(quick: false),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Save & Record Reading'),
-                    SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded, size: 18),
-                  ],
-                ),
+                onPressed: _saving ? null : () => _saveReading(quick: false),
+                child: _saving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Save & Record Reading'),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
+                      ),
               ),
             ],
           ),
@@ -922,29 +986,79 @@ class DailyCheckInScreen extends StatefulWidget {
 
 class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
   int step = 0;
-  final List<String?> answers = [null, null, null];
-  final List<TextEditingController> notes = List.generate(
-    3,
-    (_) => TextEditingController(),
-  );
+  bool _submitting = false;
+  final Map<int, String> _selectedAnswers = {};
+  final TextEditingController noteCtrl = TextEditingController();
 
-  final questions = const [
-    ('How are you feeling today?', ['Good', 'Okay', 'Not well']),
-    ('Did you take your medications?', ['All taken', 'Missed some', 'Not yet']),
-    ('How was your energy level?', ['High', 'Moderate', 'Low']),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    if (!AppState.instance.isDemoMode &&
+        AppState.instance.checkinQuestions.isEmpty) {
+      AppState.instance.loadCheckinQuestions().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  List<Map<String, dynamic>> get _steps {
+    final feelingStep = <String, dynamic>{
+      'id': '_feeling',
+      'text': 'How are you feeling today?',
+      'options': const ['Good', 'Okay', 'Not well'],
+    };
+    if (!AppState.instance.isDemoMode &&
+        AppState.instance.checkinQuestions.isNotEmpty) {
+      return [
+        feelingStep,
+        ...AppState.instance.checkinQuestions.map(
+          (q) => {
+            'id': q['question_id']?.toString() ?? 'meds_taken',
+            'text': q['text']?.toString() ?? '',
+            'options': (q['options'] as List? ?? ['yes', 'no'])
+                .map((e) => e.toString())
+                .toList(),
+          },
+        ),
+      ];
+    }
+    return [
+      feelingStep,
+      const {
+        'id': 'meds_taken',
+        'text': 'Did you take all your scheduled medications today?',
+        'options': ['yes', 'no'],
+      },
+      const {
+        'id': 'energy_level',
+        'text': 'How was your energy level?',
+        'options': ['High', 'Moderate', 'Low'],
+      },
+    ];
+  }
+
+  String _formatOption(String raw) {
+    if (raw == 'yes') return 'Yes';
+    if (raw == 'no') return 'No';
+    return raw;
+  }
 
   @override
   void dispose() {
-    for (final c in notes) {
-      c.dispose();
-    }
+    noteCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final q = questions[step];
+    final allSteps = _steps;
+    if (step >= allSteps.length) {
+      step = allSteps.length - 1;
+    }
+    final q = allSteps[step];
+    final options = (q['options'] as List).cast<String>();
+    final total = allSteps.length;
+
     return Scaffold(
       appBar: header('Daily check-in'),
       body: SafeArea(
@@ -954,7 +1068,7 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Question ${step + 1} of 3',
+                'Question ${step + 1} of $total',
                 style: const TextStyle(
                   color: AppColors.muted,
                   fontWeight: FontWeight.w600,
@@ -963,11 +1077,11 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
               const SizedBox(height: 10),
               Row(
                 children: List.generate(
-                  3,
+                  total,
                   (i) => Expanded(
                     child: Container(
                       height: 6,
-                      margin: EdgeInsets.only(right: i < 2 ? 8 : 0),
+                      margin: EdgeInsets.only(right: i < total - 1 ? 8 : 0),
                       decoration: BoxDecoration(
                         color: i <= step
                             ? AppColors.primary
@@ -990,7 +1104,7 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      q.$1,
+                      q['text'].toString(),
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -999,15 +1113,16 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
                     ),
                     const SizedBox(height: 16),
                     Row(
-                      children: q.$2.map((option) {
-                        final selected = answers[step] == option;
+                      children: options.map((option) {
+                        final selected = _selectedAnswers[step] == option;
                         return Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
-                              onTap: () =>
-                                  setState(() => answers[step] = option),
+                              onTap: () => setState(
+                                () => _selectedAnswers[step] = option,
+                              ),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
@@ -1026,7 +1141,7 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
-                                  option,
+                                  _formatOption(option),
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
@@ -1044,7 +1159,7 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
                     ),
                     const SizedBox(height: 16),
                     TextField(
-                      controller: notes[step],
+                      controller: noteCtrl,
                       maxLines: 3,
                       decoration: const InputDecoration(
                         hintText: 'Add a note (optional)',
@@ -1055,38 +1170,82 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
               ),
               const Spacer(),
               ElevatedButton(
-                onPressed: () {
-                  if (answers[step] == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please select an answer first.'),
+                onPressed: _submitting
+                    ? null
+                    : () async {
+                        if (_selectedAnswers[step] == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Please select an answer first.'),
+                            ),
+                          );
+                          return;
+                        }
+                        if (step < total - 1) {
+                          setState(() => step++);
+                          return;
+                        }
+
+                        final feeling = _selectedAnswers[0] ?? 'Good';
+                        final apiAnswers = <Map<String, String>>[];
+                        for (var i = 1; i < allSteps.length; i++) {
+                          apiAnswers.add({
+                            'question_id': allSteps[i]['id'].toString(),
+                            'answer': _selectedAnswers[i] ?? 'no',
+                          });
+                        }
+
+                        setState(() => _submitting = true);
+                        try {
+                          final res = await AppState.instance.submitCheckinApi(
+                            feeling: feeling,
+                            answers: apiAnswers,
+                            note: noteCtrl.text.trim(),
+                          );
+                          if (!context.mounted) return;
+                          final pts = res['points_earned'] ?? 15;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Daily check-in completed! +$pts pts',
+                              ),
+                            ),
+                          );
+                          if (res['alert_triggered'] is Map &&
+                              res['alert_triggered']['severity'] == 'Critical') {
+                            Navigator.pushReplacementNamed(
+                              context,
+                              '/critical-alerts',
+                            );
+                          } else {
+                            Navigator.pop(context);
+                          }
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          showErrorSnackBar(context, e);
+                        } finally {
+                          if (mounted) {
+                            setState(() => _submitting = false);
+                          }
+                        }
+                      },
+                child: _submitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(step < total - 1 ? 'Next' : 'Submit Check-in'),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
                       ),
-                    );
-                    return;
-                  }
-                  if (step < 2) {
-                    setState(() => step++);
-                  } else {
-                    AppState.instance.dailyCheckIns.insert(0, {
-                      'feeling': answers[0] ?? '',
-                      'meds': answers[1] ?? '',
-                      'energy': answers[2] ?? '',
-                      'note': notes.map((c) => c.text.trim()).where((s) => s.isNotEmpty).join(' · '),
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Daily check-in completed!')),
-                    );
-                    Navigator.pop(context);
-                  }
-                },
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(step < 2 ? 'Next' : 'Submit Check-in'),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward_rounded, size: 18),
-                  ],
-                ),
               ),
             ],
           ),

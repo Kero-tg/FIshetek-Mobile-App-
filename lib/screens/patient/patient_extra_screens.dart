@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_state.dart';
-import 'health_screens.dart';
+import '../../services/api_config.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
+import 'health_screens.dart';
 
 AppBar extraHeader(String title) => AppBar(title: Text(title));
 
 void showShareDataSheet(BuildContext context) {
-  final shareUrl = 'https://fis7etk.app/share/${AppState.instance.shareCode}';
+  final state = AppState.instance;
+  final shareUrl = state.inviteLink.isNotEmpty
+      ? state.inviteLink
+      : 'https://fis7etk.app/share/${state.shareCode}';
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -42,15 +47,15 @@ void showShareDataSheet(BuildContext context) {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFFCEBC8),
+              color: AppColors.mint,
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Text(
-              'Coming soon · UI preview (Backend pending)',
+              'Verified patient invite code',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFFB36B00),
+                color: AppColors.primary,
               ),
             ),
           ),
@@ -108,7 +113,7 @@ void showShareDataSheet(BuildContext context) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Share link copied! (Coming soon)'),
+                        content: Text('Share link copied to clipboard!'),
                       ),
                     );
                   },
@@ -137,164 +142,239 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   String range = '7 days';
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReport();
+  }
+
+  Future<void> _loadReport() async {
+    final state = AppState.instance;
+    if (state.isDemoMode || state.userId == null) return;
+    setState(() => _loading = true);
+    try {
+      await state.loadReportsApi(patientId: state.userId!, range: range);
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _exportReport() async {
+    final state = AppState.instance;
+    final pid = state.userId ?? 'demo';
+    try {
+      final res = await state.exportReportApi(patientId: pid, range: range);
+      if (!mounted) return;
+      final url = ApiConfig.resolveUrl(res['download_url']?.toString() ?? '');
+      showSuccessSnackBar(context, 'Report ready: $url');
+    } catch (e) {
+      if (mounted) showErrorSnackBar(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final readings = AppState.instance.glucoseReadings;
-    final avg = readings.isEmpty
-        ? 112
-        : (readings
-                      .map((r) => num.tryParse('${r['value']}') ?? 112)
-                      .reduce((a, b) => a + b) /
-                  readings.length)
-              .round();
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final state = AppState.instance;
+        final readings = state.glucoseReadings;
+        final report = state.selectedPatientReport;
+        final rawSeries = report['series'] is List
+            ? (report['series'] as List)
+                .map((e) => (e is Map ? (e['value'] as num?)?.toDouble() : null))
+                .whereType<double>()
+                .toList()
+            : const <double>[];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Reports'),
-        actions: [
-          IconButton(
-            tooltip: 'Streak & Badges',
-            onPressed: () => Navigator.pushNamed(context, '/rewards'),
-            icon: const Icon(
-              Icons.local_fire_department_rounded,
-              color: AppColors.primary,
-            ),
-          ),
-          TextButton.icon(
-            onPressed: () => showShareDataSheet(context),
-            icon: const Icon(Icons.share_outlined, size: 18),
-            label: const Text('Share'),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            // Streak quick banner in Reports
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.pushNamed(context, '/rewards'),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.mint,
-                  borderRadius: BorderRadius.circular(16),
+        final localAvg = readings.isEmpty
+            ? 112
+            : (readings
+                          .map((r) => num.tryParse('${r['value']}') ?? 112)
+                          .reduce((a, b) => a + b) /
+                      readings.length)
+                  .round();
+        final avgText = report['average'] != null
+            ? '${report['average']} mg/dL'
+            : '$localAvg mg/dL';
+        final tirText = report['tir_percent'] != null
+            ? '${report['tir_percent']}%'
+            : (readings.isEmpty ? '82%' : '85%');
+        final adherenceText = report['adherence_percent'] != null
+            ? '${report['adherence_percent']}%'
+            : '${state.medicationAdherencePercent}%';
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Reports'),
+            actions: [
+              IconButton(
+                tooltip: 'Streak & Badges',
+                onPressed: () => Navigator.pushNamed(context, '/rewards'),
+                icon: const Icon(
+                  Icons.local_fire_department_rounded,
+                  color: AppColors.primary,
                 ),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 18,
-                      backgroundColor: Colors.white,
-                      child: Icon(
-                        Icons.local_fire_department_rounded,
-                        color: AppColors.primary,
-                        size: 20,
-                      ),
+              ),
+              TextButton.icon(
+                onPressed: () => showShareDataSheet(context),
+                icon: const Icon(Icons.share_outlined, size: 18),
+                label: const Text('Share'),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: LinearProgressIndicator(color: AppColors.primary),
+                  ),
+                // Streak quick banner in Reports
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.pushNamed(context, '/rewards'),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.mint,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '${AppState.instance.streakDays}-Day Streak · ${AppState.instance.streakPercent}% Goal',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.text,
+                    child: Row(
+                      children: [
+                        const CircleAvatar(
+                          radius: 18,
+                          backgroundColor: Colors.white,
+                          child: Icon(
+                            Icons.local_fire_department_rounded,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            '${state.streakDays}-Day Streak · ${state.streakPercent}% Goal',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        const Text(
+                          'Badges →',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  children: ['7 days', '30 days', '3 months']
+                      .map(
+                        (x) => ChoiceChip(
+                          label: Text(x),
+                          selected: range == x,
+                          selectedColor: AppColors.mint,
+                          onSelected: (_) {
+                            setState(() => range = x);
+                            _loadReport();
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  height: 220,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFE3ECE9)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Glucose trend',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: CustomPaint(
+                          painter: _TrendPainter(values: rawSeries),
+                          child: const SizedBox.expand(),
                         ),
                       ),
-                    ),
-                    const Text(
-                      'Badges →',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              children: ['7 days', '30 days', '3 months']
-                  .map(
-                    (x) => ChoiceChip(
-                      label: Text(x),
-                      selected: range == x,
-                      selectedColor: AppColors.mint,
-                      onSelected: (_) => setState(() => range = x),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              height: 220,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE3ECE9)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Glucose trend',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFE3ECE9)),
                   ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: CustomPaint(
-                      painter: _TrendPainter(),
-                      child: const SizedBox.expand(),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Summary',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                      ),
+                      const SizedBox(height: 14),
+                      _summary('Average glucose', avgText),
+                      _summary('In target range (TIR)', tirText),
+                      _summary('Medication adherence', adherenceText),
+                      if (report['highest'] != null)
+                        _summary('Highest reading', '${report['highest']} mg/dL'),
+                      if (report['lowest'] != null)
+                        _summary('Lowest reading', '${report['lowest']} mg/dL'),
+                      _summary('Glucose entries', '${readings.length} entries'),
+                      _summary(
+                        'Blood pressure entries',
+                        '${state.bpReadings.length} entries',
+                      ),
+                      _summary(
+                        'Weight',
+                        '${state.weight.isEmpty ? '76' : state.weight} kg',
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _exportReport,
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Export Report'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => showShareDataSheet(context),
+                  icon: const Icon(Icons.qr_code_rounded),
+                  label: const Text('Share Report with Doctor / Caregiver'),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE3ECE9)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Summary',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-                  ),
-                  const SizedBox(height: 14),
-                  _summary('Average glucose', '$avg mg/dL'),
-                  _summary('In target range', readings.isEmpty ? '82%' : '85%'),
-                  _summary('Glucose entries', '${readings.length} entries'),
-                  _summary(
-                    'Blood pressure entries',
-                    '${AppState.instance.bpReadings.length} entries',
-                  ),
-                  _summary(
-                    'Weight',
-                    '${AppState.instance.weight.isEmpty ? '76' : AppState.instance.weight} kg',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => showShareDataSheet(context),
-              icon: const Icon(Icons.qr_code_rounded),
-              label: const Text('Share Report with Doctor / Caregiver'),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: const PatientBottomNav(currentIndex: 1),
+          ),
+          bottomNavigationBar: const PatientBottomNav(currentIndex: 1),
+        );
+      },
     );
   }
 
@@ -311,16 +391,33 @@ class _ReportsScreenState extends State<ReportsScreen> {
 }
 
 class _TrendPainter extends CustomPainter {
+  _TrendPainter({this.values = const []});
+
+  final List<double> values;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final points = [
-      Offset(0, size.height * .65),
-      Offset(size.width * .2, size.height * .45),
-      Offset(size.width * .4, size.height * .55),
-      Offset(size.width * .6, size.height * .3),
-      Offset(size.width * .8, size.height * .38),
-      Offset(size.width, size.height * .22),
-    ];
+    final List<Offset> points;
+    if (values.length >= 2) {
+      final minV = values.reduce((a, b) => a < b ? a : b);
+      final maxV = values.reduce((a, b) => a > b ? a : b);
+      final span = (maxV - minV).abs() < 1 ? 1.0 : (maxV - minV);
+      points = List.generate(values.length, (i) {
+        final x = (i / (values.length - 1)) * size.width;
+        final norm = (values[i] - minV) / span;
+        final y = size.height * (0.85 - norm * 0.65);
+        return Offset(x, y);
+      });
+    } else {
+      points = [
+        Offset(0, size.height * .65),
+        Offset(size.width * .2, size.height * .45),
+        Offset(size.width * .4, size.height * .55),
+        Offset(size.width * .6, size.height * .3),
+        Offset(size.width * .8, size.height * .38),
+        Offset(size.width, size.height * .22),
+      ];
+    }
     final line = Paint()
       ..color = AppColors.primary
       ..strokeWidth = 3.5
@@ -337,7 +434,8 @@ class _TrendPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _TrendPainter oldDelegate) =>
+      oldDelegate.values != values;
 }
 
 class AiAssistantScreen extends StatefulWidget {
@@ -348,18 +446,78 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final controller = TextEditingController();
+  bool _sending = false;
   final messages = <Map<String, dynamic>>[
     {
       'fromUser': false,
       'text':
-          'Hello! I can help explain your glucose trends and prepare questions for your care team.',
+          'Hello! I can help explain your recorded trends and prepare questions for your care team.',
     },
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    if (AppState.instance.isDemoMode) return;
+    try {
+      await AppState.instance.loadAiHistory();
+      if (!mounted) return;
+      final history = AppState.instance.aiMessages;
+      if (history.isNotEmpty) {
+        setState(() {
+          messages
+            ..clear()
+            ..addAll(
+              history.reversed.map(
+                (m) => {
+                  'fromUser': m['sender'] == 'user',
+                  'text': m['content']?.toString() ?? '',
+                },
+              ),
+            );
+        });
+      }
+    } catch (_) {
+      // Keep welcome greeting when offline/empty.
+    }
+  }
 
   @override
   void dispose() {
     controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendMessage() async {
+    if (_sending) return;
+    final text = controller.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _sending = true;
+      messages.add({'fromUser': true, 'text': text});
+      controller.clear();
+    });
+    try {
+      final res = await AppState.instance.sendAiMessageApi(text);
+      if (!mounted) return;
+      final reply = res['reply']?.toString() ?? 'No response returned.';
+      final disclaimer = res['disclaimer']?.toString() ?? '';
+      setState(() {
+        messages.add({
+          'fromUser': false,
+          'text': disclaimer.isEmpty ? reply : '$reply\n\n$disclaimer',
+        });
+      });
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackBar(context, e);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -413,30 +571,21 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   ),
                   const SizedBox(width: 10),
                   IconButton.filled(
-                    onPressed: () {
-                      final text = controller.text.trim();
-                      if (text.isEmpty) return;
-                      setState(() {
-                        messages.add({'fromUser': true, 'text': text});
-                        controller.clear();
-                      });
-                      Future.delayed(const Duration(milliseconds: 350), () {
-                        if (mounted) {
-                          setState(
-                            () => messages.add({
-                              'fromUser': false,
-                              'text':
-                                  'This assistant is not connected to a medical AI service. Please review this with your healthcare professional.',
-                            }),
-                          );
-                        }
-                      });
-                    },
+                    onPressed: _sending ? null : _sendMessage,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                     ),
-                    icon: const Icon(Icons.send_rounded),
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded),
                   ),
                 ],
               ),
@@ -453,135 +602,204 @@ class RewardsScreen extends StatelessWidget {
   const RewardsScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    final badges = AppState.instance.badges;
-    return Scaffold(
-      appBar: extraHeader('Streak & Badges'),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Healthy Streak',
-                          style: TextStyle(color: Colors.white70),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${AppState.instance.streakDays} Days',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${AppState.instance.points} pts · ${AppState.instance.streakPercent}% weekly goal',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Colors.white24,
-                    child: Icon(
-                      Icons.local_fire_department_rounded,
-                      color: Colors.white,
-                      size: 34,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Text(
-              'Badges',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.95,
-              ),
-              itemCount: badges.length,
-              itemBuilder: (_, i) {
-                final b = badges[i];
-                final earned = b['earned'] == true;
-                return Container(
-                  padding: const EdgeInsets.all(14),
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final state = AppState.instance;
+        final badges = state.badges;
+        final offers = state.rewardOffers;
+        return Scaffold(
+          appBar: extraHeader('Streak & Badges'),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: earned ? Colors.white : const Color(0xFFF3F6F5),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: earned
-                          ? AppColors.primary
-                          : const Color(0xFFE0EAE7),
-                    ),
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor:
-                            earned ? AppColors.mint : const Color(0xFFE5EAE8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Healthy Streak',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${state.streakDays} Days',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${state.points} pts · ${state.streakPercent}% weekly goal',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const CircleAvatar(
+                        radius: 30,
+                        backgroundColor: Colors.white24,
                         child: Icon(
-                          earned
-                              ? Icons.workspace_premium_rounded
-                              : Icons.lock_outline_rounded,
-                          color: earned ? AppColors.primary : AppColors.muted,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        b['title'].toString(),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          color: earned ? AppColors.text : AppColors.muted,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        b['subtitle'].toString(),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppColors.muted,
+                          Icons.local_fire_department_rounded,
+                          color: Colors.white,
+                          size: 34,
                         ),
                       ),
                     ],
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 22),
+                const Text(
+                  'Badges',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.95,
+                  ),
+                  itemCount: badges.length,
+                  itemBuilder: (_, i) {
+                    final b = badges[i];
+                    final earned = b['earned'] == true;
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: earned ? Colors.white : const Color(0xFFF3F6F5),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: earned
+                              ? AppColors.primary
+                              : const Color(0xFFE0EAE7),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircleAvatar(
+                            radius: 20,
+                            backgroundColor: earned
+                                ? AppColors.mint
+                                : const Color(0xFFE5EAE8),
+                            child: Icon(
+                              earned
+                                  ? Icons.workspace_premium_rounded
+                                  : Icons.lock_outline_rounded,
+                              color:
+                                  earned ? AppColors.primary : AppColors.muted,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            b['title'].toString(),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: earned ? AppColors.text : AppColors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            b['subtitle'].toString(),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                if (offers.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  const Text(
+                    'Partner Offers',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  ...offers.map((offer) {
+                    final offerId = offer['id']?.toString() ?? '';
+                    final cost = offer['points_cost'] ?? 0;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: ListTile(
+                        title: Text(
+                          offer['title']?.toString() ?? 'Reward',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${offer['partner_name'] ?? ''} · $cost pts',
+                        ),
+                        trailing: ElevatedButton(
+                          onPressed: () async {
+                            try {
+                              final res = await state.redeemRewardApi(offerId);
+                              if (!context.mounted) return;
+                              final voucher =
+                                  res['voucher_code']?.toString() ?? '';
+                              await showDialog<void>(
+                                context: context,
+                                builder: (dlgCtx) => AlertDialog(
+                                  title: const Text('Reward Redeemed'),
+                                  content: Text(
+                                    'Voucher code: $voucher\nRemaining points: ${res['remaining_points'] ?? state.points}',
+                                  ),
+                                  actions: [
+                                    ElevatedButton(
+                                      onPressed: () => Navigator.pop(dlgCtx),
+                                      child: const Text('Done'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            } catch (e) {
+                              if (context.mounted) {
+                                showErrorSnackBar(context, e);
+                              }
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(84, 36),
+                          ),
+                          child: const Text('Redeem'),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -595,67 +813,128 @@ class CriticalAlertsScreen extends StatefulWidget {
 class _CriticalAlertsScreenState extends State<CriticalAlertsScreen> {
   @override
   Widget build(BuildContext context) {
-    final alerts = AppState.instance.alerts;
-    return Scaffold(
-      appBar: extraHeader('Critical Alerts'),
-      body: SafeArea(
-        child: alerts.isEmpty
-            ? const Center(child: Text('No critical alerts right now.'))
-            : ListView.builder(
-                padding: const EdgeInsets.all(20),
-                itemCount: alerts.length,
-                itemBuilder: (_, i) {
-                  final a = alerts[i];
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.red.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const CircleAvatar(
-                          backgroundColor: Color(0xFFFDECEC),
-                          child: Icon(
-                            Icons.warning_amber_rounded,
-                            color: AppColors.red,
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final alerts = AppState.instance.alerts;
+        return Scaffold(
+          appBar: extraHeader('Critical Alerts'),
+          body: SafeArea(
+            child: alerts.isEmpty
+                ? const Center(child: Text('No critical alerts right now.'))
+                : ListView.builder(
+                    padding: const EdgeInsets.all(20),
+                    itemCount: alerts.length,
+                    itemBuilder: (_, i) {
+                      final a = alerts[i];
+                      final ack = a['acknowledged'] == 'true';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.red.withValues(alpha: 0.35),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                a['title'] ?? '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const CircleAvatar(
+                                  backgroundColor: Color(0xFFFDECEC),
+                                  child: Icon(
+                                    Icons.warning_amber_rounded,
+                                    color: AppColors.red,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                a['detail'] ?? '',
-                                style: const TextStyle(color: AppColors.muted),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        a['title'] ?? '',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        a['detail'] ?? '',
+                                        style: const TextStyle(
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  a['time'] ?? '',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () => showSuccessSnackBar(
+                                    context,
+                                    'Emergency services: dial 123 or call your caregiver',
+                                  ),
+                                  icon: const Icon(
+                                    Icons.phone_in_talk_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Call 123'),
+                                ),
+                                const SizedBox(width: 8),
+                                if (!ack)
+                                  OutlinedButton(
+                                    onPressed: () async {
+                                      try {
+                                        await AppState.instance
+                                            .dismissAlertApi(i);
+                                        if (context.mounted) {
+                                          showSuccessSnackBar(
+                                            context,
+                                            'Alert acknowledged',
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          showErrorSnackBar(context, e);
+                                        }
+                                      }
+                                    },
+                                    child: const Text('Acknowledge'),
+                                  )
+                                else
+                                  const Text(
+                                    'Acknowledged',
+                                    style: TextStyle(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
-                        Text(
-                          a['time'] ?? '',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-      ),
+                      );
+                    },
+                  ),
+          ),
+        );
+      },
     );
   }
 }
@@ -668,6 +947,17 @@ class SharingPermissionsScreen extends StatefulWidget {
 }
 
 class _SharingPermissionsScreenState extends State<SharingPermissionsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (!AppState.instance.isDemoMode) {
+      Future.wait([
+        AppState.instance.loadSharingSettings(),
+        AppState.instance.loadPendingLinkRequests(),
+      ]).catchError((_) => <void>[]);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -830,18 +1120,23 @@ class _SharingPermissionsScreenState extends State<SharingPermissionsScreen> {
                               children: [
                                 Expanded(
                                   child: OutlinedButton(
-                                    onPressed: () {
-                                      state.respondToLinkRequest(
-                                        req.id,
-                                        approve: false,
-                                      );
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
+                                    onPressed: () async {
+                                      try {
+                                        await state.respondToLinkRequestApi(
+                                          req.id,
+                                          approve: false,
+                                        );
+                                        if (context.mounted) {
+                                          showSuccessSnackBar(
+                                            context,
                                             'Declined ${req.requesterName}',
-                                          ),
-                                        ),
-                                      );
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          showErrorSnackBar(context, e);
+                                        }
+                                      }
                                     },
                                     child: const Text('Decline'),
                                   ),
@@ -849,18 +1144,23 @@ class _SharingPermissionsScreenState extends State<SharingPermissionsScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: ElevatedButton(
-                                    onPressed: () {
-                                      state.respondToLinkRequest(
-                                        req.id,
-                                        approve: true,
-                                      );
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
+                                    onPressed: () async {
+                                      try {
+                                        await state.respondToLinkRequestApi(
+                                          req.id,
+                                          approve: true,
+                                        );
+                                        if (context.mounted) {
+                                          showSuccessSnackBar(
+                                            context,
                                             'Approved ${req.requesterName}',
-                                          ),
-                                        ),
-                                      );
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          showErrorSnackBar(context, e);
+                                        }
+                                      }
                                     },
                                     child: const Text('Approve'),
                                   ),
@@ -940,12 +1240,62 @@ class _SharingPermissionsScreenState extends State<SharingPermissionsScreen> {
                         subtitle: const Text('Notify on dangerous readings'),
                         value: state.emergencyAlertsAutoShare,
                         activeThumbColor: AppColors.primary,
-                        onChanged: (v) =>
-                            state.setEmergencyAlertsAutoShare(v),
+                        onChanged: (v) async {
+                          try {
+                            await state.updateEmergencyAutoShareApi(v);
+                          } catch (e) {
+                            if (context.mounted) showErrorSnackBar(context, e);
+                          }
+                        },
                       ),
                     ],
                   ),
                 ),
+                if (state.linkedUsers.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Active Linked Care Team',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  const SizedBox(height: 10),
+                  ...state.linkedUsers.map(
+                    (lu) => Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE3ECE9)),
+                      ),
+                      child: ListTile(
+                        title: Text(
+                          lu['full_name']?.toString() ?? 'Care Member',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(lu['role']?.toString() ?? ''),
+                        trailing: TextButton(
+                          onPressed: () async {
+                            try {
+                              await state.revokeLinkApi(
+                                lu['link_id']?.toString() ?? '',
+                              );
+                              if (context.mounted) {
+                                showSuccessSnackBar(context, 'Link revoked');
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                showErrorSnackBar(context, e);
+                              }
+                            }
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.red,
+                          ),
+                          child: const Text('Revoke'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 const Text(
                   'Data Permissions',
@@ -957,23 +1307,67 @@ class _SharingPermissionsScreenState extends State<SharingPermissionsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 6,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: const Color(0xFFE3ECE9)),
                     ),
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        entry.key,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(entry.value),
-                      value: entry.value == 'Allowed',
-                      activeThumbColor: AppColors.primary,
-                      onChanged: (v) => state.togglePermission(entry.key, v),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.key,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                entry.value,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        DropdownButton<String>(
+                          value: const ['Allowed', 'Ask first', 'Not shared']
+                                  .contains(entry.value)
+                              ? entry.value
+                              : 'Allowed',
+                          underline: const SizedBox.shrink(),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Allowed',
+                              child: Text('Allowed'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Ask first',
+                              child: Text('Ask first'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Not shared',
+                              child: Text('Not shared'),
+                            ),
+                          ],
+                          onChanged: (v) async {
+                            if (v == null) return;
+                            try {
+                              await state.updatePermissionApi(entry.key, v);
+                            } catch (e) {
+                              if (context.mounted) {
+                                showErrorSnackBar(context, e);
+                              }
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -990,13 +1384,16 @@ class ProfileSettingsScreen extends StatelessWidget {
   const ProfileSettingsScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    final s = AppState.instance;
-    return Scaffold(
-      appBar: extraHeader('Profile'),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final s = AppState.instance;
+        return Scaffold(
+          appBar: extraHeader('Profile'),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -1106,13 +1503,38 @@ class ProfileSettingsScreen extends StatelessWidget {
                 border: Border.all(color: AppColors.border),
               ),
               child: SwitchListTile(
-                secondary: const Icon(Icons.dark_mode_outlined, color: AppColors.primary),
+                secondary:
+                    const Icon(Icons.dark_mode_outlined, color: AppColors.primary),
                 title: const Text(
                   'Dark Mode',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 value: s.themeMode == ThemeMode.dark,
                 onChanged: (_) => s.toggleThemeMode(),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: SwitchListTile(
+                secondary:
+                    const Icon(Icons.language_rounded, color: AppColors.primary),
+                title: const Text(
+                  'Arabic Check-ins (AR)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                value: s.language == 'ar',
+                onChanged: (isAr) async {
+                  try {
+                    await s.updatePreferencesApi(newLanguage: isAr ? 'ar' : 'en');
+                  } catch (e) {
+                    if (context.mounted) showErrorSnackBar(context, e);
+                  }
+                },
               ),
             ),
             _setting(
@@ -1123,8 +1545,9 @@ class ProfileSettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: () {
-                AppState.instance.isLoggedIn = false;
+              onPressed: () async {
+                await AppState.instance.logoutApi();
+                if (!context.mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
                   context,
                   '/login',
@@ -1138,6 +1561,8 @@ class ProfileSettingsScreen extends StatelessWidget {
         ),
       ),
       bottomNavigationBar: const PatientBottomNav(currentIndex: 3),
+    );
+      },
     );
   }
 
