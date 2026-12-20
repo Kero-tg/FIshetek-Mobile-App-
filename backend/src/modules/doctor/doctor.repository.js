@@ -150,7 +150,7 @@ export async function upsertFollowUpPlan(patientId, doctorId, fields, client = p
        fluid_limit_liters = CASE WHEN $21::boolean THEN $16 ELSE follow_up_plans.fluid_limit_liters END,
        checkin_required = COALESCE($17, follow_up_plans.checkin_required),
        notify_caregiver = COALESCE($18, follow_up_plans.notify_caregiver),
-       plan_notes = COALESCE($19, follow_up_plans.plan_notes),
+       plan_notes = CASE WHEN $22::boolean THEN $19 ELSE follow_up_plans.plan_notes END,
        follow_up_tasks = COALESCE($20::jsonb, follow_up_plans.follow_up_tasks),
        updated_at = NOW()
      RETURNING *`,
@@ -176,6 +176,7 @@ export async function upsertFollowUpPlan(patientId, doctorId, fields, client = p
       fields.plan_notes ?? null,
       fields.follow_up_tasks ? JSON.stringify(fields.follow_up_tasks) : null,
       fields.fluid_limit_liters !== undefined,
+      fields.plan_notes !== undefined,
     ]
   );
   return rows[0];

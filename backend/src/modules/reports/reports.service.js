@@ -18,7 +18,7 @@ const RANGE_DAYS = {
 /**
  * Pure report & TIR aggregation helper (exported for unit tests).
  */
-export function computeReportMetrics(readings, thresholds) {
+export function computeReportMetrics(readings, thresholds, vitalType = 'glucose') {
   if (!readings || readings.length === 0) {
     return {
       series: [],
@@ -43,9 +43,11 @@ export function computeReportMetrics(readings, thresholds) {
     sum += val;
     if (val < min) min = val;
     if (val > max) max = val;
-    if (val >= thresholds.glucose_low && val <= thresholds.tir_high) inRange += 1;
-    if (val < thresholds.glucose_low) belowLow += 1;
-    if (val < thresholds.glucose_critical_low) belowCrit += 1;
+    if (vitalType === 'glucose') {
+      if (val >= thresholds.glucose_low && val <= thresholds.tir_high) inRange += 1;
+      if (val < thresholds.glucose_low) belowLow += 1;
+      if (val < thresholds.glucose_critical_low) belowCrit += 1;
+    }
 
     const dt = new Date(r.recorded_at);
     return {
@@ -57,14 +59,15 @@ export function computeReportMetrics(readings, thresholds) {
   });
 
   const count = readings.length;
+  const isGlucose = vitalType === 'glucose';
   return {
     series,
     average: Number((sum / count).toFixed(1)),
     highest: max,
     lowest: min,
-    tir_percent: Math.round((inRange / count) * 100),
-    time_below_70_percent: Math.round((belowLow / count) * 100),
-    time_below_54_percent: Math.round((belowCrit / count) * 100),
+    tir_percent: isGlucose ? Math.round((inRange / count) * 100) : null,
+    time_below_70_percent: isGlucose ? Math.round((belowLow / count) * 100) : null,
+    time_below_54_percent: isGlucose ? Math.round((belowCrit / count) * 100) : null,
   };
 }
 
@@ -85,13 +88,16 @@ export function createReportsService({
       const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const readings = await repo.getReadingsForWindow(patientId, vital_type, sinceDate);
       const thresholds = resolvePlanThresholds(meta);
-      const metrics = computeReportMetrics(readings, thresholds);
+      const metrics = computeReportMetrics(readings, thresholds, vital_type);
       const adherence_percent = await medsRepository.calculateAdherencePercent(patientId, days);
 
       return {
         range,
         ...metrics,
-        tir_target_range: { low: thresholds.glucose_low, high: thresholds.tir_high },
+        tir_target_range:
+          vital_type === 'glucose'
+            ? { low: thresholds.glucose_low, high: thresholds.tir_high }
+            : null,
         adherence_percent,
       };
     },

@@ -45,6 +45,26 @@ export async function findMedicationByIdForPatient(medId, patientId, client = po
   return rows[0] || null;
 }
 
+export async function getPatientTimezone(patientId, client = pool) {
+  const { rows } = await client.query(
+    `SELECT timezone FROM users WHERE id = $1 LIMIT 1`,
+    [patientId]
+  );
+  return rows[0]?.timezone || 'Africa/Cairo';
+}
+
+export async function findTodayLatestDoseLog(medicationId, patientId, dayStartUtc, dayEndUtc, client = pool) {
+  const { rows } = await client.query(
+    `SELECT * FROM medication_logs
+     WHERE medication_id = $1 AND patient_id = $2
+       AND scheduled_at >= $3 AND scheduled_at < $4
+     ORDER BY scheduled_at DESC
+     LIMIT 1`,
+    [medicationId, patientId, dayStartUtc, dayEndUtc]
+  );
+  return rows[0] || null;
+}
+
 export async function updateMedicationByDoctor(medId, patientId, patch, doctorId, client = pool) {
   const { rows } = await client.query(
     `UPDATE medications

@@ -40,6 +40,17 @@ export function createCheckinsService({
       const checkinDate = getLocalDateString(new Date(), user.timezone);
 
       return runTransaction(async (client) => {
+        const questionIds = [...new Set(answers.map((a) => a.question_id))];
+        const defs = await repo.getRedFlagDefinitions(questionIds, client);
+        const defMap = new Map(defs.map((d) => [d.question_id, d]));
+
+        const unknownIds = questionIds.filter((qid) => !defMap.has(qid));
+        if (unknownIds.length > 0) {
+          throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, 'Invalid check-in question_id', [
+            { field: 'answers', issue: `Unknown question_id(s): ${unknownIds.join(', ')}` },
+          ]);
+        }
+
         let checkin;
         try {
           checkin = await repo.insertDailyCheckin(
@@ -58,12 +69,6 @@ export function createCheckinsService({
           }
           throw err;
         }
-
-        const defs = await repo.getRedFlagDefinitions(
-          answers.map((a) => a.question_id),
-          client
-        );
-        const defMap = new Map(defs.map((d) => [d.question_id, d]));
 
         const matchedRedFlags = answers.filter((a) => {
           const def = defMap.get(a.question_id);

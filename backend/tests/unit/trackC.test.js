@@ -151,6 +151,7 @@ describe('Track C — Medications, Missed-Dose Cron, Check-ins, Symptoms & Lifes
 
     const symptomsService = createSymptomsService({
       runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
       repo: {
         insertSymptomLog: async (s) => ({ id: 'sym-1', ...s }),
       },
@@ -173,11 +174,50 @@ describe('Track C — Medications, Missed-Dose Cron, Check-ins, Symptoms & Lifes
     });
 
     const res = await symptomsService.logSymptoms(
-      { id: 'p-1' },
+      { id: 'p-1', timezone: 'Africa/Cairo' },
       { symptoms: ['Dizziness', 'Fainting'], severity: 'Moderate', reading_id: 'r-lowbp' }
     );
     expect(escalateReadingAlertToCritical).toHaveBeenCalledTimes(1);
     expect(res.alert_triggered.severity).toBe('Critical');
+    expect(res.points_earned).toBe(5);
+  });
+
+  it('prevents double-tap points farming on scheduled meds and rejects unknown check-in question_id (422)', async () => {
+    const insertAdHocTakenLog = vi.fn();
+    const medsService = createMedicationsService({
+      runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
+      repo: {
+        findMedicationByIdForPatient: async () => ({
+          id: 'med-1',
+          patient_id: 'p-1',
+          repeat_rule: 'daily',
+        }),
+        findDoseLogForUpdate: async () => null,
+        findTodayLatestDoseLog: async () => ({ id: 'log-1', status: 'taken' }),
+        insertAdHocTakenLog,
+        calculateAdherencePercent: async () => 100,
+      },
+    });
+
+    const doubleTap = await medsService.logDose({ id: 'p-1', timezone: 'Africa/Cairo' }, 'med-1', {});
+    expect(doubleTap.points_earned).toBe(0);
+    expect(insertAdHocTakenLog).not.toHaveBeenCalled();
+
+    const checkinsService = createCheckinsService({
+      runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
+      repo: {
+        getRedFlagDefinitions: async () => [],
+      },
+    });
+
+    await expect(
+      checkinsService.submitCheckin(
+        { id: 'p-1', timezone: 'Africa/Cairo' },
+        { feeling: 'Good', answers: [{ question_id: 'fake_question', answer: 'yes' }] }
+      )
+    ).rejects.toMatchObject({ statusCode: 422, code: 'VALIDATION_ERROR' });
   });
 
   it('computes lifestyle hydration target with Doctor fluid_limit_liters override', async () => {

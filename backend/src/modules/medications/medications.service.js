@@ -39,8 +39,12 @@ export function createMedicationsService({
   return {
     async listMedications(user, query) {
       const targetPatientId = user.role === ROLES.PATIENT ? user.id : query.patient_id;
-      const localDate = getLocalDateString(new Date(), user.timezone);
-      const dayStart = localDateTimeToUtc(localDate, '00:00', user.timezone);
+      const tz =
+        user.role === ROLES.PATIENT
+          ? user.timezone
+          : await repo.getPatientTimezone(targetPatientId);
+      const localDate = getLocalDateString(new Date(), tz);
+      const dayStart = localDateTimeToUtc(localDate, '00:00', tz);
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
 
       const data = await repo.listActiveMedicationsWithDayLogs(
@@ -95,6 +99,25 @@ export function createMedicationsService({
             newlyTaken = true;
           } else {
             log = await repo.findDoseLogById(existingLog.id, client);
+          }
+        } else if (!targetScheduledAt && med.repeat_rule !== 'as_needed') {
+          // Guard against double-tapping "Take Now" on scheduled meds once all today's doses are taken
+          const localDate = getLocalDateString(new Date(), user.timezone);
+          const dayStart = localDateTimeToUtc(localDate, '00:00', user.timezone);
+          const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+          const todayLog = await repo.findTodayLatestDoseLog?.(
+            medicationId,
+            user.id,
+            dayStart,
+            dayEnd,
+            client
+          );
+          if (todayLog) {
+            log = todayLog;
+          } else {
+            const adHoc = await repo.insertAdHocTakenLog(medicationId, user.id, new Date(), client);
+            log = adHoc;
+            newlyTaken = Boolean(adHoc);
           }
         } else {
           const adHoc = await repo.insertAdHocTakenLog(

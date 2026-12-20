@@ -128,6 +128,7 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
       runTransaction: fakeTransaction,
       notifyUser,
       repo: {
+        hasRequesterProfile: async () => true,
         findPatientByShareCode: async (code) =>
           code === '482915' ? { patient_id: 'p-1', full_name: 'Ahmed' } : null,
         findActiveLink: async () => null,
@@ -167,5 +168,18 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
       expect.anything()
     );
     expect(notifyUser).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks link requests from Doctors/Caregivers without a completed profile (400)', async () => {
+    const linksService = createLinksService({
+      runTransaction: fakeTransaction,
+      repo: {
+        hasRequesterProfile: async () => false,
+      },
+    });
+
+    await expect(
+      linksService.requestAccess({ id: 'doc-1', role: ROLES.DOCTOR, full_name: 'Dr. X' }, '482915')
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

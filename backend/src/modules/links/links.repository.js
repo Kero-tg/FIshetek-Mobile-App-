@@ -12,6 +12,15 @@ export async function findPatientByShareCode(shareCode, client = pool) {
   return rows[0] || null;
 }
 
+export async function hasRequesterProfile(userId, role, client = pool) {
+  const table = role === 'Doctor' ? 'doctor_profiles' : 'caregiver_profiles';
+  const { rows } = await client.query(
+    `SELECT 1 FROM ${table} WHERE user_id = $1 LIMIT 1`,
+    [userId]
+  );
+  return rows.length > 0;
+}
+
 export async function findActiveLink(patientId, linkedUserId, client = pool) {
   const { rows } = await client.query(
     `SELECT id, patient_id, linked_user_id, linked_role, permissions_json, created_at

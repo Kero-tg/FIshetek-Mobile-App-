@@ -14,6 +14,15 @@ export function createLinksService({
 } = {}) {
   return {
     async requestAccess(requester, code) {
+      const hasProfile = await repo.hasRequesterProfile(requester.id, requester.role);
+      if (!hasProfile) {
+        throw new AppError(
+          400,
+          ERROR_CODES.BAD_REQUEST,
+          `Complete your ${requester.role} profile before requesting patient access`
+        );
+      }
+
       const patient = await repo.findPatientByShareCode(code);
       if (!patient) {
         throw new AppError(404, ERROR_CODES.INVALID_SHARE_CODE, 'Invalid patient share code');
@@ -139,6 +148,9 @@ export function createLinksService({
           } else {
             updatedPerms = await repo.updateAllActiveLinkPermissions(patientId, permissions, client);
           }
+        } else {
+          const currentSettings = await repo.getPatientSharingSettings(patientId, client);
+          updatedPerms = currentSettings?.linkedUsers?.[0]?.permissions || null;
         }
 
         return {

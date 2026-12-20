@@ -4,6 +4,7 @@ import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { formatPaginated, parsePagination } from '../../utils/pagination.js';
 import { alertEngineService } from '../alerts/alertEngine.service.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as vitalsRepo from '../vitals/vitals.repository.js';
 import * as symptomsRepo from './symptoms.repository.js';
 
@@ -29,6 +30,8 @@ export function createSymptomsService({
   vitalsRepository = vitalsRepo,
   alertEngine = alertEngineService,
   runTransaction = withTransaction,
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async listSymptoms(user, query) {
@@ -125,9 +128,12 @@ export function createSymptomsService({
           alertTriggered = { id: created.id, severity: created.severity, title: created.title };
         }
 
+        const gam = await awardPointsFn(user.id, 5, user.timezone, client);
+
         return {
           symptom_log: symptomLog,
           alert_triggered: alertTriggered,
+          points_earned: gam.points_earned ?? 5,
         };
       });
     },

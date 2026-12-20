@@ -50,8 +50,9 @@ export async function getLifestyleSummary(patientId, dayStartUtc, dayEndUtc, cli
     [patientId]
   );
   const { rows: metaRows } = await client.query(
-    `SELECT pp.gender, fp.fluid_limit_liters
+    `SELECT pp.gender, fp.fluid_limit_liters, u.timezone
      FROM patient_profiles pp
+     JOIN users u ON u.id = pp.user_id
      LEFT JOIN follow_up_plans fp ON fp.patient_id = pp.user_id
      WHERE pp.user_id = $1
      LIMIT 1`,

@@ -189,6 +189,14 @@ describe('Track D — Gamification, Rewards FOR UPDATE, Doctor Audit, Reports & 
     expect(metrics.time_below_70_percent).toBe(25);
     expect(metrics.time_below_54_percent).toBe(25);
 
+    const bpMetrics = computeReportMetrics(
+      [{ vital_type: 'bp', value_primary: 120, recorded_at: '2026-12-19T08:00:00Z' }],
+      { glucose_low: 70, tir_high: 180, glucose_critical_low: 54 },
+      'bp'
+    );
+    expect(bpMetrics.average).toBe(120);
+    expect(bpMetrics.tir_percent).toBeNull();
+
     const reportsService = createReportsService({
       repo: {
         findValidExportByToken: async () => ({

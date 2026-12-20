@@ -2,11 +2,13 @@ import { LIFESTYLE_DEFAULTS, resolveHydrationTarget } from '../../config/clinica
 import { ROLES } from '../../constants/enums.js';
 import { withTransaction } from '../../db/transaction.js';
 import { getLocalDateString, localDateTimeToUtc } from '../../utils/timezone.js';
+import * as medsRepo from '../medications/medications.repository.js';
 import { gamificationService } from '../rewards/gamification.service.js';
 import * as lifestyleRepo from './lifestyle.repository.js';
 
 export function createLifestyleService({
   repo = lifestyleRepo,
+  medsRepository = medsRepo,
   runTransaction = withTransaction,
   awardPointsFn = (patientId, points, tz, client) =>
     gamificationService.awardActivity(patientId, points, tz, client),
@@ -14,8 +16,12 @@ export function createLifestyleService({
   return {
     async getSummary(user, query) {
       const targetPatientId = user.role === ROLES.PATIENT ? user.id : query.patient_id;
-      const localDate = getLocalDateString(new Date(), user.timezone);
-      const dayStart = localDateTimeToUtc(localDate, '00:00', user.timezone);
+      const tz =
+        user.role === ROLES.PATIENT
+          ? user.timezone
+          : await medsRepository.getPatientTimezone(targetPatientId);
+      const localDate = getLocalDateString(new Date(), tz);
+      const dayStart = localDateTimeToUtc(localDate, '00:00', tz);
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
 
       const summary = await repo.getLifestyleSummary(targetPatientId, dayStart, dayEnd);
