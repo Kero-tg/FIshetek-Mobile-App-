@@ -4,12 +4,13 @@ import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { formatPaginated, parsePagination } from '../../utils/pagination.js';
 import { buildInviteLink } from '../../utils/shareCode.js';
+import { dispatcherService } from '../notifications/dispatcher.service.js';
 import * as linksRepo from './links.repository.js';
 
 export function createLinksService({
   repo = linksRepo,
   runTransaction = withTransaction,
-  notifyUser = async () => {},
+  notifyUser = (payload) => dispatcherService.sendToUser(payload),
 } = {}) {
   return {
     async requestAccess(requester, code) {
