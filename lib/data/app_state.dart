@@ -1,5 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_client.dart';
+import '../services/api_exception.dart';
+import '../services/api_mappers.dart';
+import '../services/auth_api.dart';
+import '../services/doctor_api.dart';
+import '../services/links_api.dart';
+import '../services/patient_api.dart';
+
+part 'app_state_api.dart';
+
 enum LinkRequestStatus { pending, approved, declined }
 
 class LinkRequest {
@@ -41,8 +51,65 @@ class AppNotification {
 }
 
 class AppState extends ChangeNotifier {
-  AppState._();
+  AppState._() {
+    apiClient = ApiClient(onSessionExpired: _handleSessionExpired);
+    authApi = AuthApi(apiClient);
+    patientApi = PatientApi(apiClient);
+    linksApi = LinksApi(apiClient);
+    doctorApi = DoctorApi(apiClient);
+  }
   static final AppState instance = AppState._();
+
+  late final ApiClient apiClient;
+  late final AuthApi authApi;
+  late final PatientApi patientApi;
+  late final LinksApi linksApi;
+  late final DoctorApi doctorApi;
+
+  bool isDemoMode = true;
+  bool isSyncing = false;
+  String? userId;
+  String language = 'en';
+  String timezone = 'Africa/Cairo';
+  String inviteLink = '';
+  bool conditionsComplete = false;
+  int? pefPersonalBest;
+  String caregiverPhone = '';
+  String caregiverRelationship = 'Family member';
+  String doctorPhone = '';
+  String doctorSpecialty = '';
+  String doctorLicense = '';
+
+  // Extended clinical thresholds synced with backend follow_up_plans
+  int glucoseCriticalLow = 54;
+  int tirHigh = 180;
+  int bpSystolicHigh = 180;
+  int bpDiastolicHigh = 120;
+  int bpSystolicLow = 90;
+  int bpDiastolicLow = 60;
+  int spo2CriticalLow = 90;
+  int pefYellowPercent = 80;
+  int pefRedPercent = 50;
+  double hfWeightGain24hKg = 1.0;
+  double hfWeightGain7dKg = 2.0;
+  double? fluidLimitLiters;
+
+  String? selectedPatientId;
+  int serverAdherencePercent = 100;
+  int unreadNotificationCount = 0;
+  String lastSyncStatus = '';
+  Map<String, dynamic>? lastAlertTriggered;
+
+  final List<Map<String, dynamic>> medicationsDetailed = [];
+  final List<Map<String, dynamic>> checkinQuestions = [];
+  final List<Map<String, dynamic>> devicesDetailed = [];
+  final List<Map<String, dynamic>> linkedUsers = [];
+  final List<Map<String, dynamic>> rewardOffers = [];
+  final List<Map<String, dynamic>> aiMessages = [];
+  final List<Map<String, dynamic>> caregiverPatientsList = [];
+  final List<Map<String, dynamic>> doctorPatientsList = [];
+  Map<String, dynamic> selectedPatientReport = {};
+  final Set<String> deniedClinicianSections = {};
 
   String role = 'Patient';
   ThemeMode themeMode = ThemeMode.light;
@@ -247,20 +314,26 @@ class AppState extends ChangeNotifier {
     },
   ];
 
-  String get latestGlucoseValue =>
-      glucoseReadings.isNotEmpty ? '${glucoseReadings.first['value']}' : '104';
+  String get latestGlucoseValue => glucoseReadings.isNotEmpty
+      ? '${glucoseReadings.first['value']}'
+      : (isDemoMode ? '104' : '--');
 
-  String get latestGlucoseStatus =>
-      glucoseReadings.isNotEmpty ? '${glucoseReadings.first['status']}' : 'Optimal';
+  String get latestGlucoseStatus => glucoseReadings.isNotEmpty
+      ? '${glucoseReadings.first['status']}'
+      : (isDemoMode ? 'Optimal' : 'No data');
 
   String get latestBpValue => bpReadings.isNotEmpty
       ? '${bpReadings.first['systolic']}/${bpReadings.first['diastolic']}'
-      : '122/78';
+      : (isDemoMode ? '122/78' : '--/--');
 
-  String get latestWeightValue =>
-      weightReadings.isNotEmpty ? '${weightReadings.first['value']}' : weight;
+  String get latestWeightValue => weightReadings.isNotEmpty
+      ? '${weightReadings.first['value']}'
+      : (isDemoMode ? weight : (weight.isNotEmpty ? weight : '--'));
 
   int get medicationAdherencePercent {
+    if (!isDemoMode && medicationsDetailed.isNotEmpty) {
+      return serverAdherencePercent;
+    }
     if (medications.isEmpty) return 100;
     final taken = medications.where((m) => m['taken'] == 'true').length;
     return ((taken / medications.length) * 100).round();
