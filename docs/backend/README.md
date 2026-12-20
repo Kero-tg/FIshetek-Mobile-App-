@@ -10,7 +10,7 @@
 | Document | Purpose | Primary Audience |
 |---|---|---|
 | **[AGENTS.md](./AGENTS.md)** | **Strict rules, 5-layer module pattern (`routes -> validator -> controller -> service -> repository`), clinical/security invariants, SQL guidelines, and AI execution protocol** | AI Coding Agents (copy to Backend repo root as `AGENTS.md`) |
-| **[01_DATABASE_SCHEMA.md](./01_DATABASE_SCHEMA.md)** | Complete PostgreSQL DDL (`src/db/migrations/`), 26 tables, 14 enums, constraints, partial indexes, `FOR UPDATE` locking, and seed data | All Backend Devs & AI Agents |
+| **[01_DATABASE_SCHEMA.md](./01_DATABASE_SCHEMA.md)** | Complete PostgreSQL DDL (`src/db/migrations/`), 29 tables, 14 enums, constraints, partial indexes, `FOR UPDATE` locking, and seed data | All Backend Devs & AI Agents |
 | **[02_API_CONTRACT.md](./02_API_CONTRACT.md)** | All 45 core endpoints + supporting endpoints, JSON request/response schemas, unified error/pagination envelopes, clinical ranges, and Flutter field mappings | Backend Devs, Mobile Devs & QA |
 | **[03_BUSINESS_LOGIC_AND_ENGINES.md](./03_BUSINESS_LOGIC_AND_ENGINES.md)** | Deep specs for `ConsentGuard`, Clinical Threshold & Alert Engine, Check-in Bank, Cron Workers, TIR/Reports, Gamification & AI Safety | Backend Devs & AI Agents |
 | **[04_TASKS_AND_TEAM_SPLIT.md](./04_TASKS_AND_TEAM_SPLIT.md)** | Multi-developer parallel track split (4 tracks, 30 tickets `BE-001`–`BE-030`), dependency graph, exact module file ownership, and per-ticket AI prompts | Backend Team Lead, Devs & AI Agents |

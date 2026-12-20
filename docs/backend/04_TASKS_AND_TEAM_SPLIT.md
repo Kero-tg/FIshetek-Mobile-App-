@@ -64,10 +64,10 @@ flowchart TD
 - **Files:** `src/db/pool.js`, `src/db/transaction.js`, `src/db/migrate.js`, `src/db/seed.js`, `src/db/migrations/001_enums_and_auth.sql` through `006_indexes.sql`
 - **Acceptance Criteria:**
   - `pool.js` exports configured `pg.Pool`; `transaction.js` exports `withTransaction(async (client) => ...)` with `BEGIN` / `COMMIT` / `ROLLBACK`.
-  - SQL migrations `001`–`006` create all 26 tables, 14 enums, check constraints, and partial unique indexes from `01_DATABASE_SCHEMA.md`.
+  - SQL migrations `001`–`006` create all 29 tables, 14 enums, check constraints, and partial unique indexes from `01_DATABASE_SCHEMA.md`.
   - `migrate.js` tracks applied migrations in `schema_migrations`; `seed.js` idempotently seeds all 11 `checkin_questions` (`en` + `ar`), 4 `badges`, and sample `reward_offers`.
 - **AI Prompt:**
-  > Read `AGENTS.md` and `docs/backend/01_DATABASE_SCHEMA.md`. Implement `BE-002`: create `src/db/pool.js`, `src/db/transaction.js`, `src/db/migrate.js`, numbered SQL migrations `001`–`006` covering all 26 tables and indexes, and idempotent `src/db/seed.js`. Verify `npm run db:migrate` and `npm run db:seed` against PostgreSQL.
+  > Read `AGENTS.md` and `docs/backend/01_DATABASE_SCHEMA.md`. Implement `BE-002`: create `src/db/pool.js`, `src/db/transaction.js`, `src/db/migrate.js`, numbered SQL migrations `001`–`006` covering all 29 tables and indexes, and idempotent `src/db/seed.js`. Verify `npm run db:migrate` and `npm run db:seed` against PostgreSQL.
 
 #### `BE-003` — Core Middleware (`errorHandler`, `validate`, `authGuard`, `roleGuard`, `consentGuard`) & Test Fixtures
 - **Track:** A | **Priority:** P0 | **Depends on:** `BE-002`

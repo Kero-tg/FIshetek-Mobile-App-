@@ -9,7 +9,7 @@
 
 ## 1. Schema Summary & Additions Beyond Draft ERD
 
-All 21 core tables from `COMPLETE_SYSTEM_WORKFLOW_EN.md` (Section 10) are preserved with exact column names, plus **5 operational support tables** and **4 linking columns** required for real-world authentication, BLE deduplication, timezone-aware streaks, secured report downloads, and symptom-to-alert escalation:
+All 24 core tables from `COMPLETE_SYSTEM_WORKFLOW_EN.md` (Section 10) are preserved with exact column names, plus **5 operational support tables** (29 tables total) and **4 linking columns** required for real-world authentication, BLE deduplication, timezone-aware streaks, secured report downloads, and symptom-to-alert escalation:
 
 - **Operational Support Tables (5):**
   1. `refresh_tokens` — Supports `POST /auth/refresh` token rotation and `POST /auth/logout` revocation.
@@ -61,7 +61,7 @@ CREATE TYPE ai_sender AS ENUM ('user', 'assistant');
 
 ---
 
-## 4. Complete Table Specifications (26 Tables)
+## 4. Complete Table Specifications (29 Tables)
 
 ### 4.1 Auth, Users & Role Profiles
 
