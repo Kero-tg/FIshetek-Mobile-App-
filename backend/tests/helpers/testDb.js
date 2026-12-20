@@ -1,4 +1,5 @@
-import { pool } from '../../src/db/pool.js';
+import { env } from '../../src/config/env.js';
+import { closePool, pool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { runSeed } from '../../src/db/seed.js';
 
@@ -33,12 +34,26 @@ const TRUNCATE_SQL = `
   RESTART IDENTITY CASCADE;
 `;
 
-/**
- * Ensures migrations are applied on the test DB, truncates transactional tables,
- * and re-runs idempotent seed data (checkin_questions, badges, reward_offers).
- */
-export async function resetTestDatabase() {
+function assertTestEnvironment() {
+  if (env.NODE_ENV !== 'test') {
+    throw new Error('Refusing to truncate database outside NODE_ENV=test');
+  }
+}
+
+export async function ensureTestDbReady() {
+  assertTestEnvironment();
   await runMigrations(pool);
-  await pool.query(TRUNCATE_SQL);
   await runSeed(pool);
 }
+
+export async function clearTransactionalTables() {
+  assertTestEnvironment();
+  await pool.query(TRUNCATE_SQL);
+}
+
+export async function resetTestDatabase() {
+  await ensureTestDbReady();
+  await clearTransactionalTables();
+}
+
+export { closePool, pool };
