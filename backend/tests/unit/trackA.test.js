@@ -170,6 +170,29 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
     expect(notifyUser).toHaveBeenCalledTimes(2);
   });
 
+  it('sends 6-digit OTP via email adapter on forgotPassword', async () => {
+    const sendEmailFn = vi.fn(async () => ({ delivered: true }));
+    const insertPasswordResetToken = vi.fn(async (d) => ({ id: 'prt-1', ...d }));
+    const service = createAuthService({
+      sendEmailFn,
+      repo: {
+        findUserByEmail: async () => ({ id: 'u-1', email: 'ahmed@test.local' }),
+        insertPasswordResetToken,
+      },
+    });
+
+    const res = await service.forgotPassword({ email: 'ahmed@test.local' });
+    expect(res.message).toBe('Password reset code sent.');
+    expect(insertPasswordResetToken).toHaveBeenCalledTimes(1);
+    expect(sendEmailFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'ahmed@test.local',
+        subject: 'FiS7etk Password Reset Code',
+        text: expect.stringMatching(/\d{6}/),
+      })
+    );
+  });
+
   it('blocks link requests from Doctors/Caregivers without a completed profile (400)', async () => {
     const linksService = createLinksService({
       runTransaction: fakeTransaction,

@@ -8,6 +8,7 @@ import { ERROR_CODES } from '../../constants/errorCodes.js';
 import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { buildInviteLink } from '../../utils/shareCode.js';
+import { sendEmail } from '../notifications/emailAdapter.service.js';
 import * as authRepo from './auth.repository.js';
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID || undefined);
@@ -76,6 +77,7 @@ export function createAuthService({
   repo = authRepo,
   runTransaction = withTransaction,
   verifyGoogleFn = defaultVerifyGoogleIdToken,
+  sendEmailFn = sendEmail,
 } = {}) {
   return {
     async register({ full_name, email, password }) {
@@ -169,6 +171,12 @@ export function createAuthService({
         user_id: user.id,
         token_hash: hashToken(otp),
         expires_at: expiresAt,
+      });
+
+      await sendEmailFn({
+        to: user.email,
+        subject: 'FiS7etk Password Reset Code',
+        text: `Your FiS7etk password reset code is: ${otp}\nThis code expires in 15 minutes.`,
       });
 
       return { message: 'Password reset code sent.' };
