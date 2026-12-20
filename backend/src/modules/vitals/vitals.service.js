@@ -4,13 +4,15 @@ import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { formatPaginated, parsePagination } from '../../utils/pagination.js';
 import { alertEngineService, evaluateVitalMeasurement } from '../alerts/alertEngine.service.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as vitalsRepo from './vitals.repository.js';
 
 export function createVitalsService({
   repo = vitalsRepo,
   alertEngine = alertEngineService,
   runTransaction = withTransaction,
-  awardPointsFn = async (_patientId, points, _tz, _client) => ({ points_earned: points }),
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async listVitals(user, query, patientLink = null) {

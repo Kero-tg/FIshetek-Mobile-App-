@@ -2,12 +2,14 @@ import { LIFESTYLE_DEFAULTS, resolveHydrationTarget } from '../../config/clinica
 import { ROLES } from '../../constants/enums.js';
 import { withTransaction } from '../../db/transaction.js';
 import { getLocalDateString, localDateTimeToUtc } from '../../utils/timezone.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as lifestyleRepo from './lifestyle.repository.js';
 
 export function createLifestyleService({
   repo = lifestyleRepo,
   runTransaction = withTransaction,
-  awardPointsFn = async (_patientId, points, _tz, _client) => ({ points_earned: points }),
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async getSummary(user, query) {

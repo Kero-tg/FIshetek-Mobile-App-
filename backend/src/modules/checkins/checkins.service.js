@@ -5,13 +5,15 @@ import { AppError } from '../../utils/appError.js';
 import { formatPaginated, parsePagination } from '../../utils/pagination.js';
 import { getLocalDateString } from '../../utils/timezone.js';
 import { alertEngineService } from '../alerts/alertEngine.service.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as checkinsRepo from './checkins.repository.js';
 
 export function createCheckinsService({
   repo = checkinsRepo,
   alertEngine = alertEngineService,
   runTransaction = withTransaction,
-  awardPointsFn = async (_patientId, points, _tz, _client) => ({ points_earned: points }),
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async getQuestions(user) {

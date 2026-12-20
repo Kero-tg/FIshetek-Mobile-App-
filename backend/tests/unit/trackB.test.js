@@ -83,6 +83,7 @@ describe('Track B — Vitals, Devices Deduplication, Alerts & Dispatcher', () =>
 
     const devicesService = createDevicesService({
       runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
       repo: {
         findDeviceByIdForPatient: async () => ({ id: 'dev-1', patient_id: 'p-1' }),
         insertSyncedReadingIfNew: async (r) => {

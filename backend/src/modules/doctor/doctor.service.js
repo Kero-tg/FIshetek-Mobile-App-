@@ -215,7 +215,8 @@ export function createDoctorService({
               localDate,
               info.patient.timezone,
               medsRepository,
-              client
+              client,
+              { futureOnly: true }
             );
           }
         }

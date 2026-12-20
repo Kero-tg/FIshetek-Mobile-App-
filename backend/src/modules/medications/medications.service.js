@@ -3,6 +3,7 @@ import { ERROR_CODES } from '../../constants/errorCodes.js';
 import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { getLocalDateString, localDateTimeToUtc } from '../../utils/timezone.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as medsRepo from './medications.repository.js';
 
 /**
@@ -13,20 +14,27 @@ export async function generateScheduleForDay(
   localDateStr,
   timeZone,
   repo = medsRepo,
-  client
+  client,
+  { futureOnly = false } = {}
 ) {
   if (medication.repeat_rule === 'as_needed') return [];
   const times = Array.isArray(medication.times_json) ? medication.times_json : [];
   if (times.length === 0) return [];
 
-  const scheduledDates = times.map((hhmm) => localDateTimeToUtc(localDateStr, hhmm, timeZone));
+  const nowMs = Date.now();
+  const scheduledDates = times
+    .map((hhmm) => localDateTimeToUtc(localDateStr, hhmm, timeZone))
+    .filter((d) => !futureOnly || d.getTime() > nowMs);
+
+  if (scheduledDates.length === 0) return [];
   return repo.insertScheduledLogsBulk(medication.id, medication.patient_id, scheduledDates, client);
 }
 
 export function createMedicationsService({
   repo = medsRepo,
   runTransaction = withTransaction,
-  awardPointsFn = async (_patientId, points, _tz, _client) => ({ points_earned: points }),
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async listMedications(user, query) {

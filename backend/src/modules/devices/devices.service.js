@@ -2,6 +2,7 @@ import { ERROR_CODES } from '../../constants/errorCodes.js';
 import { withTransaction } from '../../db/transaction.js';
 import { AppError } from '../../utils/appError.js';
 import { alertEngineService, evaluateVitalMeasurement } from '../alerts/alertEngine.service.js';
+import { gamificationService } from '../rewards/gamification.service.js';
 import * as vitalsRepo from '../vitals/vitals.repository.js';
 import * as devicesRepo from './devices.repository.js';
 
@@ -10,7 +11,8 @@ export function createDevicesService({
   vitalsRepository = vitalsRepo,
   alertEngine = alertEngineService,
   runTransaction = withTransaction,
-  awardPointsFn = async (_patientId, points, _tz, _client) => ({ points_earned: points }),
+  awardPointsFn = (patientId, points, tz, client) =>
+    gamificationService.awardActivity(patientId, points, tz, client),
 } = {}) {
   return {
     async listDevices(patientId) {

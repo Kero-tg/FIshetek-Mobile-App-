@@ -13,6 +13,7 @@ describe('Track C — Medications, Missed-Dose Cron, Check-ins, Symptoms & Lifes
     const logState = { id: 'log-1', status: 'scheduled', taken_at: null };
     const medsService = createMedicationsService({
       runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
       repo: {
         findMedicationByIdForPatient: async () => ({ id: 'med-1', patient_id: 'p-1' }),
         findDoseLogForUpdate: async () => ({ ...logState }),
@@ -82,6 +83,7 @@ describe('Track C — Medications, Missed-Dose Cron, Check-ins, Symptoms & Lifes
 
     const checkinsService = createCheckinsService({
       runTransaction: fakeTx,
+      awardPointsFn: async (_id, pts) => ({ points_earned: pts }),
       alertEngine: {
         resolveContext: async () => ({
           profile: { full_name: 'Ahmed', emergency_alerts_auto_share: true },
