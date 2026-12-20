@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/api_feedback.dart';
 
 AppBar roleHeader(String title) => AppBar(title: Text(title));
 
@@ -13,8 +14,21 @@ class CaregiverProfileScreen extends StatefulWidget {
 
 class _CaregiverProfileScreenState extends State<CaregiverProfileScreen> {
   final form = GlobalKey<FormState>();
-  final name = TextEditingController(text: 'Mona Hassan');
+  final name = TextEditingController(
+    text: AppState.instance.name.isEmpty ? 'Mona Hassan' : AppState.instance.name,
+  );
+  final phone = TextEditingController(text: AppState.instance.caregiverPhone);
   final relationship = TextEditingController(text: 'Spouse');
+  bool loading = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    relationship.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -47,8 +61,22 @@ class _CaregiverProfileScreenState extends State<CaregiverProfileScreen> {
                     labelText: 'Full name',
                     prefixIcon: Icon(Icons.person_outline),
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Name is required' : null,
+                  validator: (v) => v == null || v.trim().length < 2
+                      ? 'Full name is required'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone number',
+                    hintText: '+201000000000',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                  validator: (v) => v == null || v.trim().length < 6
+                      ? 'Enter a valid phone number'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -57,19 +85,42 @@ class _CaregiverProfileScreenState extends State<CaregiverProfileScreen> {
                     labelText: 'Relationship',
                     hintText: 'Parent, spouse, or guardian',
                   ),
-                  validator: (v) => v == null || v.trim().isEmpty
+                  validator: (v) => v == null || v.trim().length < 2
                       ? 'Relationship is required'
                       : null,
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: () {
-                    if (!form.currentState!.validate()) return;
-                    AppState.instance.name = name.text;
-                    AppState.instance.profileSetupComplete = true;
-                    Navigator.pushNamed(context, '/caregiver-link');
-                  },
-                  child: const Text('Continue'),
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          if (!form.currentState!.validate()) return;
+                          setState(() => loading = true);
+                          try {
+                            await AppState.instance.saveCaregiverProfileApi(
+                              fullName: name.text.trim(),
+                              phone: phone.text.trim(),
+                              relationship: relationship.text.trim(),
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pushNamed(context, '/caregiver-link');
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) setState(() => loading = false);
+                          }
+                        },
+                  child: loading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Continue'),
                 ),
               ],
             ),
@@ -136,13 +187,26 @@ class _CaregiverLinkScreenState extends State<CaregiverLinkScreen> {
               ),
             const Spacer(),
             ElevatedButton(
-              onPressed: () {
-                if (code.text.trim().isEmpty) {
+              onPressed: () async {
+                final c = code.text.trim();
+                if (c.isEmpty) {
                   setState(() => status = 'Enter a patient sharing code');
                   return;
                 }
-                setState(() => status = 'Request sent to the patient');
-                AppState.instance.accessRequests.add(code.text.trim());
+                try {
+                  final res = await AppState.instance.requestPatientLinkApi(c);
+                  if (!mounted) return;
+                  setState(() {
+                    status = res == 'sent'
+                        ? 'Request sent to the patient'
+                        : res == 'declined'
+                        ? 'Request was declined'
+                        : 'Invalid patient code';
+                  });
+                } catch (e) {
+                  if (!mounted) return;
+                  setState(() => status = formatApiError(e));
+                }
               },
               child: const Text('Send Request'),
             ),
@@ -441,9 +505,24 @@ class DoctorProfileScreen extends StatefulWidget {
 
 class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
   final form = GlobalKey<FormState>();
-  final name = TextEditingController(text: 'Dr. Khaled Mansour');
+  final name = TextEditingController(
+    text: AppState.instance.name.isEmpty
+        ? 'Dr. Khaled Mansour'
+        : AppState.instance.name,
+  );
+  final phone = TextEditingController(text: AppState.instance.doctorPhone);
   final specialty = TextEditingController(text: 'Endocrinology');
-  final license = TextEditingController();
+  final license = TextEditingController(text: AppState.instance.doctorLicense);
+  bool loading = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    specialty.dispose();
+    license.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -462,15 +541,30 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                     labelText: 'Full name',
                     prefixIcon: Icon(Icons.person_outline),
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.trim().length < 2
+                      ? 'Full name is required'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone number',
+                    hintText: '+201000000000',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                  validator: (v) => v == null || v.trim().length < 6
+                      ? 'Valid phone number is required'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: specialty,
-                  decoration: const InputDecoration(labelText: 'Specialty'),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  decoration: const InputDecoration(labelText: 'Specialty / Clinic'),
+                  validator: (v) => v == null || v.trim().length < 2
+                      ? 'Specialty is required'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -478,18 +572,43 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Medical license',
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  validator: (v) => v == null || v.trim().length < 2
+                      ? 'Medical license is required'
+                      : null,
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: () {
-                    if (!form.currentState!.validate()) return;
-                    AppState.instance.name = name.text;
-                    AppState.instance.profileSetupComplete = true;
-                    Navigator.pushNamed(context, '/doctor-request');
-                  },
-                  child: const Text('Continue'),
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          if (!form.currentState!.validate()) return;
+                          setState(() => loading = true);
+                          try {
+                            await AppState.instance.saveDoctorProfileApi(
+                              fullName: name.text.trim(),
+                              phone: phone.text.trim(),
+                              specialtyClinic: specialty.text.trim(),
+                              licenseNumber: license.text.trim(),
+                            );
+                            if (!context.mounted) return;
+                            Navigator.pushNamed(context, '/doctor-request');
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            showErrorSnackBar(context, e);
+                          } finally {
+                            if (mounted) setState(() => loading = false);
+                          }
+                        },
+                  child: loading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Continue'),
                 ),
               ],
             ),
@@ -557,7 +676,7 @@ class _DoctorRequestScreenState extends State<DoctorRequestScreen> {
             ],
             const Spacer(),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 final c = code.text.trim();
                 if (c.isEmpty) {
                   setState(() {
@@ -566,27 +685,33 @@ class _DoctorRequestScreenState extends State<DoctorRequestScreen> {
                   });
                   return;
                 }
-                final res = AppState.instance.sendLinkRequest(
-                  requesterName: AppState.instance.doctorName,
-                  requesterRole: 'Doctor',
-                  code: c,
-                );
-                if (res == 'sent') {
-                  setState(() {
-                    isError = false;
-                    status =
-                        'Request sent to ${AppState.instance.name}! Waiting for approval in Sharing & Notifications.';
-                  });
-                } else if (res == 'declined') {
+                try {
+                  final res = await AppState.instance.requestPatientLinkApi(c);
+                  if (!mounted) return;
+                  if (res == 'sent') {
+                    setState(() {
+                      isError = false;
+                      status =
+                          'Access request sent! Waiting for patient approval in Sharing & Notifications.';
+                    });
+                  } else if (res == 'declined') {
+                    setState(() {
+                      isError = true;
+                      status = 'Request was declined by the patient.';
+                    });
+                  } else {
+                    setState(() {
+                      isError = true;
+                      status = AppState.instance.isDemoMode
+                          ? 'Invalid code. Use ${AppState.instance.shareCode} (or 0xxxxx to simulate decline).'
+                          : 'No patient found with sharing code $c.';
+                    });
+                  }
+                } catch (e) {
+                  if (!mounted) return;
                   setState(() {
                     isError = true;
-                    status = 'Request was declined by the patient.';
-                  });
-                } else {
-                  setState(() {
-                    isError = true;
-                    status =
-                        'Invalid code. Use ${AppState.instance.shareCode} (or 0xxxxx to simulate decline).';
+                    status = formatApiError(e);
                   });
                 }
               },
@@ -653,8 +778,9 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
       body = const DoctorAlertsView();
     } else {
       body = DoctorProfileView(
-        onLogout: () {
-          AppState.instance.isLoggedIn = false;
+        onLogout: () async {
+          await AppState.instance.logoutApi();
+          if (!context.mounted) return;
           Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
         },
       );
@@ -706,7 +832,40 @@ class DoctorAlertsView extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: AppState.instance,
     builder: (context, _) {
-      final items = AppState.instance.notificationsFor('Doctor');
+      final state = AppState.instance;
+      final List<({String title, String detail, String time, bool isCritical})>
+          items;
+      if (!state.isDemoMode) {
+        items = state.alerts
+            .map(
+              (a) => (
+                title: a['title'] ?? 'Alert',
+                detail: a['patient_name']?.isNotEmpty == true
+                    ? '${a['patient_name']} • ${a['detail'] ?? ''}'
+                    : (a['detail'] ?? ''),
+                time: a['time'] ?? '',
+                isCritical: a['severity'] == 'Critical',
+              ),
+            )
+            .toList();
+      } else {
+        items = state
+            .notificationsFor('Doctor')
+            .map(
+              (n) => (
+                title: n.title,
+                detail: n.detail,
+                time: n.time,
+                isCritical: n.category == 'Critical',
+              ),
+            )
+            .toList();
+      }
+
+      if (items.isEmpty) {
+        return const Center(child: Text('No patient alerts yet.'));
+      }
+
       return ListView(
         padding: const EdgeInsets.all(20),
         children: items
@@ -718,7 +877,7 @@ class DoctorAlertsView extends StatelessWidget {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: n.category == 'Critical'
+                    color: n.isCritical
                         ? AppColors.red.withValues(alpha: 0.35)
                         : AppColors.border,
                   ),
@@ -733,7 +892,7 @@ class DoctorAlertsView extends StatelessWidget {
                             n.title,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: n.category == 'Critical'
+                              color: n.isCritical
                                   ? AppColors.red
                                   : AppColors.text,
                             ),
@@ -897,7 +1056,7 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
                     ),
                   ),
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final h = int.tryParse(highCtrl.text.trim());
                     final l = int.tryParse(lowCtrl.text.trim());
                     if (h == null || l == null || l >= h || l < 40 || h > 400) {
@@ -907,23 +1066,31 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
                       );
                       return;
                     }
-                    state.updateDoctorPlan(
-                      highThreshold: h,
-                      lowThreshold: l,
-                      checkInRequired: checkIn,
-                      notifyCaregiver: notifyCg,
-                      planNotes: notesCtrl.text.trim().isEmpty
-                          ? state.doctorPlanNotes
-                          : notesCtrl.text.trim(),
-                    );
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Plan updated — Patient & Caregiver notified',
+                    try {
+                      await state.updateDoctorPlanApi(
+                        patientId: state.selectedPatientId ?? 'demo',
+                        highThreshold: h,
+                        lowThreshold: l,
+                        checkInRequired: checkIn,
+                        notifyCaregiver: notifyCg,
+                        planNotes: notesCtrl.text.trim().isEmpty
+                            ? state.doctorPlanNotes
+                            : notesCtrl.text.trim(),
+                      );
+                      if (!ctx.mounted || !mounted) return;
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Plan updated — Patient & Caregiver notified',
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setModal(() => error = formatApiError(e));
+                      }
+                    }
                   },
                   child: const Text('Save Follow-up Plan'),
                 ),
@@ -960,15 +1127,97 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
       ),
     );
     if (added != null && added.isNotEmpty) {
-      state.addFollowUpTask(added);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Care goal added — Patient & Caregiver notified'),
-          ),
-        );
+      try {
+        if (state.isDemoMode) {
+          state.addFollowUpTask(added);
+        } else {
+          final updatedTasks = List<String>.from(state.followUps)..add(added);
+          await state.updateDoctorPlanApi(
+            patientId: state.selectedPatientId ?? 'demo',
+            highThreshold: state.glucoseAlertThreshold,
+            lowThreshold: state.glucoseLowThreshold,
+            checkInRequired: state.dailyCheckInRequired,
+            notifyCaregiver: state.notifyCaregiverOnAlert,
+            planNotes: state.doctorPlanNotes,
+            tasks: updatedTasks,
+          );
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Care goal added — Patient & Caregiver notified'),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) showErrorSnackBar(context, e);
       }
     }
+    ctrl.dispose();
+  }
+
+  Future<void> _prescribeMedicationDialog(AppState state) async {
+    final nameCtrl = TextEditingController();
+    final doseCtrl = TextEditingController();
+    final timeCtrl = TextEditingController(text: '08:00');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Prescribe Medication'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Medication name'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: doseCtrl,
+              decoration: const InputDecoration(labelText: 'Dose (e.g. 500 mg)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: timeCtrl,
+              decoration: const InputDecoration(labelText: 'Time (HH:mm 24h)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Prescribe'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true &&
+        nameCtrl.text.trim().isNotEmpty &&
+        doseCtrl.text.trim().isNotEmpty) {
+      try {
+        await state.doctorAddMedicationApi(
+          patientId: state.selectedPatientId ?? 'demo',
+          medName: nameCtrl.text.trim(),
+          dose: doseCtrl.text.trim(),
+          times: [timeCtrl.text.trim().isEmpty ? '08:00' : timeCtrl.text.trim()],
+        );
+        if (mounted) {
+          showSuccessSnackBar(
+            context,
+            'Medication prescribed — Patient notified',
+          );
+        }
+      } catch (e) {
+        if (mounted) showErrorSnackBar(context, e);
+      }
+    }
+    nameCtrl.dispose();
+    doseCtrl.dispose();
+    timeCtrl.dispose();
   }
 
   @override
@@ -977,13 +1226,18 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
       listenable: AppState.instance,
       builder: (context, _) {
         final state = AppState.instance;
-        final allowGlucose =
-            state.shareWithDoctor && state.isDataAllowed('Glucose readings');
-        final allowBpWeight =
-            state.shareWithDoctor &&
-            state.isDataAllowed('Blood pressure & weight');
-        final allowMeds =
-            state.shareWithDoctor && state.isDataAllowed('Medication data');
+        final allowGlucose = state.shareWithDoctor &&
+            (state.isDemoMode
+                ? state.isDataAllowed('Glucose readings')
+                : !state.deniedClinicianSections.contains('vitals'));
+        final allowBpWeight = state.shareWithDoctor &&
+            (state.isDemoMode
+                ? state.isDataAllowed('Blood pressure & weight')
+                : !state.deniedClinicianSections.contains('vitals'));
+        final allowMeds = state.shareWithDoctor &&
+            (state.isDemoMode
+                ? state.isDataAllowed('Medication data')
+                : !state.deniedClinicianSections.contains('medications'));
 
         Widget body;
         if (!state.shareWithDoctor) {
@@ -1164,7 +1418,27 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
                     title: Text(state.followUps[i]),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline, color: AppColors.red),
-                      onPressed: () => state.removeFollowUpTask(i),
+                      onPressed: () async {
+                        if (state.isDemoMode) {
+                          state.removeFollowUpTask(i);
+                          return;
+                        }
+                        try {
+                          final updatedTasks = List<String>.from(state.followUps)
+                            ..removeAt(i);
+                          await state.updateDoctorPlanApi(
+                            patientId: state.selectedPatientId ?? 'demo',
+                            highThreshold: state.glucoseAlertThreshold,
+                            lowThreshold: state.glucoseLowThreshold,
+                            checkInRequired: state.dailyCheckInRequired,
+                            notifyCaregiver: state.notifyCaregiverOnAlert,
+                            planNotes: state.doctorPlanNotes,
+                            tasks: updatedTasks,
+                          );
+                        } catch (e) {
+                          if (context.mounted) showErrorSnackBar(context, e);
+                        }
+                      },
                     ),
                   ),
                 ),
@@ -1174,6 +1448,12 @@ class _DoctorPatientScreenState extends State<DoctorPatientScreen> {
                 onPressed: () => _addGoalDialog(state),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Add Care Goal to Plan'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => _prescribeMedicationDialog(state),
+                icon: const Icon(Icons.medication_outlined),
+                label: const Text('Prescribe Medication'),
               ),
             ],
           );
@@ -1269,23 +1549,30 @@ class _AlertThresholdScreenState extends State<AlertThresholdScreen> {
               ),
               const Spacer(),
               ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
                   final s = AppState.instance;
-                  s.updateDoctorPlan(
-                    highThreshold: threshold.round(),
-                    lowThreshold: s.glucoseLowThreshold,
-                    checkInRequired: s.dailyCheckInRequired,
-                    notifyCaregiver: s.notifyCaregiverOnAlert,
-                    planNotes: s.doctorPlanNotes,
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Threshold saved — Patient & Caregiver notified',
+                  try {
+                    await s.updateDoctorPlanApi(
+                      patientId: s.selectedPatientId ?? 'demo',
+                      highThreshold: threshold.round(),
+                      lowThreshold: s.glucoseLowThreshold,
+                      checkInRequired: s.dailyCheckInRequired,
+                      notifyCaregiver: s.notifyCaregiverOnAlert,
+                      planNotes: s.doctorPlanNotes,
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Threshold saved — Patient & Caregiver notified',
+                        ),
                       ),
-                    ),
-                  );
-                  Navigator.pop(context);
+                    );
+                    Navigator.pop(context);
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    showErrorSnackBar(context, e);
+                  }
                 },
                 child: const Text('Save Threshold'),
               ),
@@ -1310,8 +1597,9 @@ class DoctorProfileSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: roleHeader('Doctor Profile'),
     body: DoctorProfileView(
-      onLogout: () {
-        AppState.instance.isLoggedIn = false;
+      onLogout: () async {
+        await AppState.instance.logoutApi();
+        if (!context.mounted) return;
         Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
       },
     ),

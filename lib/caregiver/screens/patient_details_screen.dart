@@ -195,7 +195,15 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               ),
               for (final d in const [7, 30, 90]) ...[
                 GestureDetector(
-                  onTap: () => setState(() => _days = d),
+                  onTap: () {
+                    setState(() => _days = d);
+                    if (!state.isDemoMode && state.selectedPatientId != null) {
+                      state.loadReportsApi(
+                        patientId: state.selectedPatientId!,
+                        range: d == 7 ? '7 days' : (d == 30 ? '30 days' : '3 months'),
+                      );
+                    }
+                  },
                   child: Container(
                     margin: const EdgeInsets.only(left: 6),
                     padding:
@@ -215,8 +223,21 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
             ]),
             const SizedBox(height: 8),
             GlucoseChart(
-              values: MockData.glucoseValues(_days),
-              labels: MockData.glucoseLabels(_days),
+              values: !state.isDemoMode &&
+                      state.selectedPatientReport['series'] is List &&
+                      (state.selectedPatientReport['series'] as List).length >= 2
+                  ? (state.selectedPatientReport['series'] as List)
+                      .map((e) => (e is Map ? (e['value'] as num?)?.toDouble() : null))
+                      .whereType<double>()
+                      .toList()
+                  : MockData.glucoseValues(_days),
+              labels: !state.isDemoMode &&
+                      state.selectedPatientReport['series'] is List &&
+                      (state.selectedPatientReport['series'] as List).length >= 2
+                  ? (state.selectedPatientReport['series'] as List)
+                      .map((e) => (e is Map ? e['label']?.toString() ?? '' : ''))
+                      .toList()
+                  : MockData.glucoseLabels(_days),
               high: state.glucoseAlertThreshold.toDouble(),
             ),
           ]),

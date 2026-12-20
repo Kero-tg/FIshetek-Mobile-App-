@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../data/app_state.dart';
+import '../../widgets/api_feedback.dart';
 import '../theme/caregiver_theme.dart';
 import '../widgets/common.dart';
 import 'request_declined_screen.dart';
@@ -88,7 +89,7 @@ class _LinkPatientScreenState extends State<LinkPatientScreen> {
     return RegExp(r'(\d{6})').firstMatch(_link.text)?.group(1);
   }
 
-  void _send() {
+  Future<void> _send() async {
     final link = _link.text.trim();
     final code = _extractCode();
     if (!_codeComplete && link.isEmpty) {
@@ -102,11 +103,15 @@ class _LinkPatientScreenState extends State<LinkPatientScreen> {
     setState(() => _error = null);
     FocusScope.of(context).unfocus();
 
-    final result = AppState.instance.sendLinkRequest(
-      requesterName: 'Mona Ali (Caregiver)',
-      requesterRole: 'Caregiver',
-      code: code,
-    );
+    String result;
+    try {
+      result = await AppState.instance.requestPatientLinkApi(code);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = formatApiError(e));
+      return;
+    }
+    if (!mounted) return;
 
     if (result == 'declined') {
       Navigator.of(context).push(MaterialPageRoute(
@@ -115,7 +120,7 @@ class _LinkPatientScreenState extends State<LinkPatientScreen> {
     }
     if (result == 'invalid') {
       setState(() => _error =
-          'No patient found with code $code. Demo code is ${AppState.instance.shareCode}.');
+          'No patient found with code $code.${AppState.instance.isDemoMode ? ' Demo code is ${AppState.instance.shareCode}.' : ''}');
       return;
     }
 
@@ -124,7 +129,7 @@ class _LinkPatientScreenState extends State<LinkPatientScreen> {
       builder: (_) => AlertDialog(
         title: Text('Request sent', style: careText(18, weight: FontWeight.w800)),
         content: Text(
-          'Your request for code $code was sent to ${AppState.instance.name}. They will see it in Sharing & Notifications.',
+          'Your request for code $code was sent. Wait for patient approval in Sharing & Notifications.',
           style: careText(14),
         ),
         actions: [

@@ -18,21 +18,44 @@ class _AlertsScreenState extends State<AlertsScreen> {
   _AlertFilter _filter = _AlertFilter.all;
 
   List<AlertItem> get _visible {
-    final mapped = AppState.instance.notificationsFor('Caregiver').map((n) {
-      final type = switch (n.category) {
-        'Critical' => AlertType.critical,
-        'Reminder' => AlertType.medication,
-        _ => AlertType.reading,
-      };
-      return AlertItem(
-        id: n.id,
-        type: type,
-        title: n.title,
-        subtitle: n.category,
-        detail: n.detail,
-        time: n.time,
-      );
-    }).toList();
+    final state = AppState.instance;
+    final List<AlertItem> mapped;
+    if (!state.isDemoMode && state.alerts.isNotEmpty) {
+      mapped = state.alerts.map((a) {
+        final severity = (a['severity'] ?? 'Warning').toString();
+        final type = severity == 'Critical'
+            ? AlertType.critical
+            : severity == 'Reminder'
+            ? AlertType.medication
+            : AlertType.reading;
+        return AlertItem(
+          id: a['id'] ?? '',
+          type: type,
+          title: a['title'] ?? 'Alert',
+          subtitle: a['patient_name']?.isNotEmpty == true
+              ? '${a['patient_name']} • $severity'
+              : severity,
+          detail: a['detail'] ?? '',
+          time: a['time'] ?? '',
+        );
+      }).toList();
+    } else {
+      mapped = state.notificationsFor('Caregiver').map((n) {
+        final type = switch (n.category) {
+          'Critical' => AlertType.critical,
+          'Reminder' => AlertType.medication,
+          _ => AlertType.reading,
+        };
+        return AlertItem(
+          id: n.id,
+          type: type,
+          title: n.title,
+          subtitle: n.category,
+          detail: n.detail,
+          time: n.time,
+        );
+      }).toList();
+    }
 
     return mapped.where((a) {
       return switch (_filter) {

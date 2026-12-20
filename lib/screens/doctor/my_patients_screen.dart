@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
+import '../../services/api_mappers.dart';
+import '../../widgets/api_feedback.dart';
 import 'role_screens.dart';
 
 class PatientInfo {
+  final String? id;
   final String initials;
   final String name;
   final String condition;
   final bool needsAttention;
 
   const PatientInfo({
+    this.id,
     required this.initials,
     required this.name,
     required this.condition,
@@ -36,6 +40,16 @@ class _MyPatientsScreenState extends State<MyPatientsScreen> {
   int selectedTab = 0;
   String searchQuery = '';
 
+  @override
+  void initState() {
+    super.initState();
+    if (!AppState.instance.isDemoMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        AppState.instance.refreshDoctorDashboard();
+      });
+    }
+  }
+
   final List<PatientInfo> patients = const [
     PatientInfo(
       initials: 'JS',
@@ -61,11 +75,33 @@ class _MyPatientsScreenState extends State<MyPatientsScreen> {
   ];
 
   List<PatientInfo> get filteredPatients {
+    final state = AppState.instance;
+    final List<PatientInfo> source;
+    if (!state.isDemoMode) {
+      source = state.doctorPatientsList.map((raw) {
+        final nameStr = raw['name']?.toString() ?? 'Patient';
+        final parts = nameStr.trim().split(RegExp(r'\s+'));
+        final initials = parts.map((p) => p.isEmpty ? '' : p[0]).take(2).join().toUpperCase();
+        final conds = (raw['conditions'] as List? ?? const [])
+            .map((e) => ApiMappers.conditionToUi(e.toString()))
+            .join(', ');
+        return PatientInfo(
+          id: raw['id']?.toString(),
+          initials: initials.isEmpty ? 'PT' : initials,
+          name: nameStr,
+          condition: conds.isEmpty ? 'Monitored' : conds,
+          needsAttention: raw['status']?.toString() == 'Needs attention',
+        );
+      }).toList();
+    } else {
+      source = patients;
+    }
+
     final query = searchQuery.trim().toLowerCase();
     if (query.isEmpty) {
-      return patients;
+      return source;
     }
-    return patients.where((patient) {
+    return source.where((patient) {
       return patient.name.toLowerCase().contains(query) ||
           patient.condition.toLowerCase().contains(query);
     }).toList();
@@ -73,24 +109,30 @@ class _MyPatientsScreenState extends State<MyPatientsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Widget body;
-    if (selectedTab == 0) {
-      body = _buildPatientsBody();
-    } else if (selectedTab == 1) {
-      body = const DoctorAlertsView();
-    } else {
-      body = DoctorProfileView(
-        onLogout: () {
-          AppState.instance.isLoggedIn = false;
-          Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
-        },
-      );
-    }
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        Widget body;
+        if (selectedTab == 0) {
+          body = _buildPatientsBody();
+        } else if (selectedTab == 1) {
+          body = const DoctorAlertsView();
+        } else {
+          body = DoctorProfileView(
+            onLogout: () async {
+              await AppState.instance.logoutApi();
+              if (!context.mounted) return;
+              Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
+            },
+          );
+        }
 
-    return Scaffold(
-      backgroundColor: _bgColor,
-      body: SafeArea(child: body),
-      bottomNavigationBar: _buildBottomNavBar(),
+        return Scaffold(
+          backgroundColor: _bgColor,
+          body: SafeArea(child: body),
+          bottomNavigationBar: _buildBottomNavBar(),
+        );
+      },
     );
   }
 
@@ -237,8 +279,19 @@ class _MyPatientsScreenState extends State<MyPatientsScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () {
+          onTap: () async {
             AppState.instance.selectedPatient = patient.name;
+            if (!AppState.instance.isDemoMode && patient.id != null) {
+              try {
+                await AppState.instance.loadClinicianPatientDetails(
+                  patient.id!,
+                  isDoctor: true,
+                );
+              } catch (e) {
+                if (context.mounted) showErrorSnackBar(context, e);
+              }
+            }
+            if (!context.mounted) return;
             Navigator.pushNamed(context, '/doctor-patient');
           },
           child: Padding(

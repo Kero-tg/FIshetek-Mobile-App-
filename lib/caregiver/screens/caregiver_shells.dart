@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/app_state.dart';
 import '../theme/caregiver_theme.dart';
 import '../widgets/common.dart';
 import 'alerts_screen.dart';
@@ -65,7 +66,11 @@ class _SimpleTab extends StatelessWidget {
               SizedBox(
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false),
+                  onPressed: () async {
+                    await AppState.instance.logoutApi();
+                    if (!context.mounted) return;
+                    Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: CareColors.red,
                     foregroundColor: Colors.white,
@@ -91,38 +96,61 @@ class _CaregiverHomeShellState extends State<CaregiverHomeShell> {
   int _i = 0;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: IndexedStack(index: _i, children: [
-          CaregiverHomeScreen(
-            onViewAlerts: () => setState(() => _i = 1),
-            onOpenReports: () => setState(() => _i = 2),
-          ),
-          const AlertsScreen(),
-          const _SimpleTab(title: 'Reports', rows: [
-            (Icons.water_drop_outlined, 'Average glucose (mock)', '118'),
-            (Icons.medication_outlined, 'Adherence this week', '85%'),
-            (Icons.bar_chart_rounded, 'Readings logged', '24'),
-          ]),
-          const _SimpleTab(
-            title: 'Profile',
-            showLogout: true,
-            showCareActions: true,
-            rows: [
-              (Icons.person_outline_rounded, 'Caregiver account', 'Active'),
-              (Icons.settings_outlined, 'Notifications', 'On'),
-            ],
-          ),
-        ]),
-        bottomNavigationBar: CareNavBar(
-          index: _i,
-          onTap: (v) => setState(() => _i = v),
-          items: const [
-            NavItemData(Icons.home_outlined, 'Home'),
-            NavItemData(Icons.notifications_none_rounded, 'Alerts', badge: 1),
-            NavItemData(Icons.bar_chart_rounded, 'Reports'),
-            NavItemData(Icons.person_outline_rounded, 'Profile'),
-          ],
-        ),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: AppState.instance,
+        builder: (context, _) {
+          final state = AppState.instance;
+          final isLive = !state.isDemoMode;
+          final report = state.selectedPatientReport;
+          final avgStr = isLive
+              ? '${report['average'] ?? state.latestGlucoseValue}'
+              : '118';
+          final adherenceStr =
+              isLive ? '${report['adherence_percent'] ?? state.medicationAdherencePercent}%' : '85%';
+          final countStr = isLive ? '${state.glucoseReadings.length}' : '24';
+
+          return Scaffold(
+            body: IndexedStack(index: _i, children: [
+              CaregiverHomeScreen(
+                onViewAlerts: () => setState(() => _i = 1),
+                onOpenReports: () => setState(() => _i = 2),
+              ),
+              const AlertsScreen(),
+              _SimpleTab(title: 'Reports', rows: [
+                (
+                  Icons.water_drop_outlined,
+                  isLive ? 'Average glucose' : 'Average glucose (mock)',
+                  avgStr,
+                ),
+                (Icons.medication_outlined, 'Adherence this week', adherenceStr),
+                (Icons.bar_chart_rounded, 'Readings logged', countStr),
+              ]),
+              const _SimpleTab(
+                title: 'Profile',
+                showLogout: true,
+                showCareActions: true,
+                rows: [
+                  (Icons.person_outline_rounded, 'Caregiver account', 'Active'),
+                  (Icons.settings_outlined, 'Notifications', 'On'),
+                ],
+              ),
+            ]),
+            bottomNavigationBar: CareNavBar(
+              index: _i,
+              onTap: (v) => setState(() => _i = v),
+              items: [
+                const NavItemData(Icons.home_outlined, 'Home'),
+                NavItemData(
+                  Icons.notifications_none_rounded,
+                  'Alerts',
+                  badge: state.alerts.isNotEmpty ? state.alerts.length : null,
+                ),
+                const NavItemData(Icons.bar_chart_rounded, 'Reports'),
+                const NavItemData(Icons.person_outline_rounded, 'Profile'),
+              ],
+            ),
+          );
+        },
       );
 }
 
