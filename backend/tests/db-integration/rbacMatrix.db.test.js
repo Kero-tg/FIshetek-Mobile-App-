@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { clearTransactionalTables, closePool, ensureTestDbReady } from '../helpers/testDb.js';
+import { clearTransactionalTables, closePool, ensureTestDbReady, pool } from '../helpers/testDb.js';
 
 describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => {
   beforeAll(async () => {
@@ -251,5 +252,64 @@ describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => 
           .send({ plan_notes: 'After revoke' })
       ).status
     ).toBe(403);
+  });
+
+  it('requires email OTP step on POST /auth/login and exchanges valid OTP once via POST /auth/login/verify-otp', async () => {
+    const reg = await request(app).post('/api/v1/auth/register').send({
+      full_name: 'Omar Login',
+      email: 'omar.otp@dbtest.local',
+      password: 'Password123!',
+    });
+    expect(reg.status).toBe(201);
+
+    const badPass = await request(app).post('/api/v1/auth/login').send({
+      email: 'omar.otp@dbtest.local',
+      password: 'WrongPassword!',
+    });
+    expect(badPass.status).toBe(401);
+
+    const loginStep = await request(app).post('/api/v1/auth/login').send({
+      email: 'omar.otp@dbtest.local',
+      password: 'Password123!',
+    });
+    expect(loginStep.status).toBe(200);
+    expect(loginStep.body.otp_required).toBe(true);
+    expect(loginStep.body.access_token).toBeUndefined();
+
+    const { rows: otpRows } = await pool.query(
+      'SELECT id, used_at FROM login_otps WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [reg.body.user.id]
+    );
+    expect(otpRows).toHaveLength(1);
+    expect(otpRows[0].used_at).toBeNull();
+
+    // Inject known hash matching test OTP code to verify full HTTP -> PostgreSQL exchange & replay lock
+    const knownCode = '654321';
+    const knownHash = crypto.createHash('sha256').update(knownCode).digest('hex');
+    await pool.query('UPDATE login_otps SET token_hash = $1 WHERE id = $2', [
+      knownHash,
+      otpRows[0].id,
+    ]);
+
+    const badCode = await request(app).post('/api/v1/auth/login/verify-otp').send({
+      email: 'omar.otp@dbtest.local',
+      code: '111111',
+    });
+    expect(badCode.status).toBe(401);
+
+    const verified = await request(app).post('/api/v1/auth/login/verify-otp').send({
+      email: 'omar.otp@dbtest.local',
+      code: knownCode,
+    });
+    expect(verified.status).toBe(200);
+    expect(verified.body.access_token).toBeTruthy();
+    expect(verified.body.refresh_token).toBeTruthy();
+    expect(verified.body.user.email).toBe('omar.otp@dbtest.local');
+
+    const replay = await request(app).post('/api/v1/auth/login/verify-otp').send({
+      email: 'omar.otp@dbtest.local',
+      code: knownCode,
+    });
+    expect(replay.status).toBe(401);
   });
 });

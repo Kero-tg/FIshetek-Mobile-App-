@@ -17,6 +17,23 @@ function hashToken(rawToken) {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+async function deliverOtpEmail(sendEmailFn, payload) {
+  try {
+    await sendEmailFn(payload);
+  } catch (err) {
+    console.error('SMTP email delivery error:', err?.message || err);
+    throw new AppError(
+      502,
+      ERROR_CODES.INTERNAL_ERROR,
+      'Failed to send verification email. Please verify SMTP settings.'
+    );
+  }
+}
+
 function sanitizeUser(user) {
   return {
     id: user.id,
@@ -108,8 +125,52 @@ export function createAuthService({
         throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid email or password');
       }
 
-      const tokens = await runTransaction((client) => issueTokenPair(user, client, repo));
-      return { user: sanitizeUser(user), ...tokens };
+      const otp = generateSixDigitOtp();
+      const ttlSeconds = 600;
+      const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+
+      await runTransaction(async (client) => {
+        await repo.invalidatePendingLoginOtps(user.id, client);
+        await repo.insertLoginOtp(
+          {
+            user_id: user.id,
+            token_hash: hashToken(otp),
+            expires_at: expiresAt,
+          },
+          client
+        );
+      });
+
+      await deliverOtpEmail(sendEmailFn, {
+        to: user.email,
+        subject: 'FiS7etk Login Verification Code',
+        text: `Your FiS7etk login verification code is: ${otp}\nThis code expires in 10 minutes.`,
+      });
+
+      return {
+        otp_required: true,
+        email: user.email,
+        expires_in_seconds: ttlSeconds,
+        message: 'Verification code sent to your email.',
+      };
+    },
+
+    async verifyLoginOtp({ email, code }) {
+      const user = await repo.findUserByEmail(email);
+      if (!user) {
+        throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
+      }
+
+      const tokenHash = hashToken(code);
+      return runTransaction(async (client) => {
+        const otpRow = await repo.findValidLoginOtp(user.id, tokenHash, client);
+        if (!otpRow) {
+          throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
+        }
+        await repo.markLoginOtpUsed(otpRow.id, client);
+        const tokens = await issueTokenPair(user, client, repo);
+        return { user: sanitizeUser(user), ...tokens };
+      });
     },
 
     async googleLogin({ id_token }) {
@@ -165,7 +226,7 @@ export function createAuthService({
         throw new AppError(404, ERROR_CODES.NOT_FOUND, 'No account found with this email');
       }
 
-      const otp = String(crypto.randomInt(100000, 1000000));
+      const otp = generateSixDigitOtp();
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
       await repo.insertPasswordResetToken({
         user_id: user.id,
@@ -173,7 +234,7 @@ export function createAuthService({
         expires_at: expiresAt,
       });
 
-      await sendEmailFn({
+      await deliverOtpEmail(sendEmailFn, {
         to: user.email,
         subject: 'FiS7etk Password Reset Code',
         text: `Your FiS7etk password reset code is: ${otp}\nThis code expires in 15 minutes.`,

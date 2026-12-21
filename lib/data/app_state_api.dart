@@ -56,11 +56,24 @@ extension AppStateApi on AppState {
     }
   }
 
-  Future<String> loginWithEmail({
+  /// Verifies password on `/auth/login`.
+  /// Returns `null` when an email OTP verification step is required before issuing tokens.
+  Future<String?> loginWithEmail({
     required String emailInput,
     required String password,
   }) async {
-    await authApi.login(email: emailInput, password: password);
+    final res = await authApi.login(email: emailInput, password: password);
+    if (res['otp_required'] == true || res['access_token'] == null) {
+      return null;
+    }
+    return hydrateFromAuthMe();
+  }
+
+  Future<String> verifyLoginOtp({
+    required String emailInput,
+    required String code,
+  }) async {
+    await authApi.verifyLoginOtp(email: emailInput, code: code);
     return hydrateFromAuthMe();
   }
 

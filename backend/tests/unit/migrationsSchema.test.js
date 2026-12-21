@@ -17,6 +17,7 @@ describe('SQL migrations and seed bank verification', () => {
       '004_meds_checkins_lifestyle.sql',
       '005_alerts_notifs_ai_rewards.sql',
       '006_indexes.sql',
+      '007_login_otps.sql',
     ]);
 
     const combined = (
@@ -26,6 +27,7 @@ describe('SQL migrations and seed bank verification', () => {
     const expectedTables = [
       'users',
       'refresh_tokens',
+      'login_otps',
       'password_reset_tokens',
       'push_tokens',
       'patient_profiles',

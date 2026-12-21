@@ -28,6 +28,7 @@ const TRUNCATE_SQL = `
     caregiver_profiles,
     patient_profiles,
     push_tokens,
+    login_otps,
     password_reset_tokens,
     refresh_tokens,
     users

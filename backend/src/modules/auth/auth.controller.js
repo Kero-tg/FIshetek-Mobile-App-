@@ -13,6 +13,11 @@ export function createAuthController(service = authService) {
       res.status(200).json(result);
     }),
 
+    verifyLoginOtp: asyncHandler(async (req, res) => {
+      const result = await service.verifyLoginOtp(req.validated.body);
+      res.status(200).json(result);
+    }),
+
     google: asyncHandler(async (req, res) => {
       const result = await service.googleLogin(req.validated.body);
       res.status(200).json(result);

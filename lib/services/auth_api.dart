@@ -40,6 +40,22 @@ class AuthApi {
     return res;
   }
 
+  Future<Map<String, dynamic>> verifyLoginOtp({
+    required String email,
+    required String code,
+  }) async {
+    final res = await _client.postJson(
+      '/auth/login/verify-otp',
+      auth: false,
+      body: {
+        'email': email.trim(),
+        'code': code.trim(),
+      },
+    );
+    await _saveTokensFromResponse(res);
+    return res;
+  }
+
   Future<Map<String, dynamic>> googleLogin({required String idToken}) async {
     final res = await _client.postJson(
       '/auth/google',

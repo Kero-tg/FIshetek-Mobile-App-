@@ -40,3 +40,10 @@ export const resetPasswordSchema = {
     new_password: z.string().min(8).max(128),
   }),
 };
+
+export const verifyLoginOtpSchema = {
+  body: z.object({
+    email: z.string().trim().email().max(255),
+    code: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+  }),
+};

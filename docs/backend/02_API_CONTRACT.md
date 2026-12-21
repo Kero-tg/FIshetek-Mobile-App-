@@ -58,8 +58,15 @@ All list endpoints support `?page=1&limit=20` (`page >= 1`, `1 <= limit <= 100`,
 
 #### `POST /auth/login` (Public)
 - **Body:** `{ "email": "ahmed@example.com", "password": "StrongPassword123" }`
+- **Behavior:** Verifies password, generates hashed 6-digit OTP in `login_otps` (10-min TTL, invalidating prior pending codes), and dispatches via email adapter (`nodemailer` SMTP).
+- **200 Response:** `{ "otp_required": true, "email": "ahmed@example.com", "expires_in_seconds": 600, "message": "Verification code sent to your email." }`
+- **Errors:** `401` (`UNAUTHORIZED`), `422`, `502` (SMTP delivery error)
+
+#### `POST /auth/login/verify-otp` (Public)
+- **Body:** `{ "email": "ahmed@example.com", "code": "123456" }`
+- **Behavior:** Validates unused non-expired 6-digit code in `login_otps` inside a transaction (`FOR UPDATE`), marks `used_at = NOW()`, and issues access + refresh tokens.
 - **200 Response:** `{ "user": {...}, "access_token": "...", "refresh_token": "..." }`
-- **Errors:** `401` (`INVALID_CREDENTIALS`), `422`
+- **Errors:** `401` (`UNAUTHORIZED`), `422`
 
 #### `POST /auth/google` (Public)
 - **Body:** `{ "id_token": "google-id-token" }`

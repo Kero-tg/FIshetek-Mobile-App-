@@ -90,6 +90,16 @@ CREATE TYPE ai_sender AS ENUM ('user', 'assistant');
 | `revoked_at` | `TIMESTAMPTZ` | `NULLABLE` | Set on rotation or `POST /auth/logout` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | |
 
+#### `login_otps`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | |
+| `user_id` | `UUID` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | |
+| `token_hash` | `CHAR(64)` | `NOT NULL` | SHA-256 hash of 6-digit email login OTP |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | 10 minutes TTL |
+| `used_at` | `TIMESTAMPTZ` | `NULLABLE` | Set on successful `POST /auth/login/verify-otp` or superseded login |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | |
+
 #### `password_reset_tokens`
 | Column | Type | Constraints | Notes |
 |---|---|---|---|

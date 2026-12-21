@@ -170,6 +170,74 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
     expect(notifyUser).toHaveBeenCalledTimes(2);
   });
 
+  it('sends 6-digit OTP via email on login and exchanges valid OTP once for JWT tokens', async () => {
+    const sendEmailFn = vi.fn(async () => ({ delivered: true }));
+    const loginOtps = [];
+    const bcrypt = await import('bcryptjs');
+    const passwordHash = await bcrypt.default.hash('Password123!', 10);
+    const fakeUser = {
+      id: 'u-1',
+      email: 'ahmed@test.local',
+      password_hash: passwordHash,
+      role: ROLES.PATIENT,
+      full_name: 'Ahmed Ali',
+      language: 'en',
+      timezone: 'Africa/Cairo',
+    };
+
+    const service = createAuthService({
+      sendEmailFn,
+      runTransaction: fakeTransaction,
+      repo: {
+        findUserByEmail: async (e) => (e === fakeUser.email ? fakeUser : null),
+        invalidatePendingLoginOtps: vi.fn(async () => {
+          for (const o of loginOtps) {
+            if (!o.used_at) o.used_at = new Date();
+          }
+        }),
+        insertLoginOtp: vi.fn(async (row) => {
+          const rec = { id: `otp-${loginOtps.length + 1}`, used_at: null, ...row };
+          loginOtps.push(rec);
+          return rec;
+        }),
+        findValidLoginOtp: vi.fn(async (_uid, hash) => {
+          return loginOtps.find((o) => o.token_hash === hash && !o.used_at) || null;
+        }),
+        markLoginOtpUsed: vi.fn(async (id) => {
+          const o = loginOtps.find((x) => x.id === id);
+          if (o) o.used_at = new Date();
+        }),
+        insertRefreshToken: vi.fn(async (row) => row),
+      },
+    });
+
+    await expect(
+      service.login({ email: 'ahmed@test.local', password: 'WrongPassword!' })
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    const loginRes = await service.login({ email: 'ahmed@test.local', password: 'Password123!' });
+    expect(loginRes.otp_required).toBe(true);
+    expect(loginRes.email).toBe('ahmed@test.local');
+    expect(loginRes.expires_in_seconds).toBe(600);
+    expect(sendEmailFn).toHaveBeenCalledTimes(1);
+    const match = sendEmailFn.mock.calls[0][0].text.match(/(\d{6})/);
+    expect(match).toBeTruthy();
+    const sentCode = match[1];
+
+    await expect(
+      service.verifyLoginOtp({ email: 'ahmed@test.local', code: '000000' })
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    const tokens = await service.verifyLoginOtp({ email: 'ahmed@test.local', code: sentCode });
+    expect(tokens.user.email).toBe('ahmed@test.local');
+    expect(tokens.access_token).toBeTruthy();
+    expect(tokens.refresh_token).toBeTruthy();
+
+    await expect(
+      service.verifyLoginOtp({ email: 'ahmed@test.local', code: sentCode })
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
   it('sends 6-digit OTP via email adapter on forgotPassword', async () => {
     const sendEmailFn = vi.fn(async () => ({ delivered: true }));
     const insertPasswordResetToken = vi.fn(async (d) => ({ id: 'prt-1', ...d }));

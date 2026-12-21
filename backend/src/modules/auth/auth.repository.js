@@ -104,6 +104,48 @@ export async function revokeAllUserRefreshTokens(userId, client = pool) {
   );
 }
 
+export async function invalidatePendingLoginOtps(userId, client = pool) {
+  await client.query(
+    `UPDATE login_otps
+     SET used_at = NOW()
+     WHERE user_id = $1 AND used_at IS NULL`,
+    [userId]
+  );
+}
+
+export async function insertLoginOtp({ user_id, token_hash, expires_at }, client = pool) {
+  const { rows } = await client.query(
+    `INSERT INTO login_otps (user_id, token_hash, expires_at)
+     VALUES ($1, $2, $3)
+     RETURNING id`,
+    [user_id, token_hash, expires_at]
+  );
+  return rows[0];
+}
+
+export async function findValidLoginOtp(userId, tokenHash, client = pool) {
+  const { rows } = await client.query(
+    `SELECT id, user_id
+     FROM login_otps
+     WHERE user_id = $1
+       AND token_hash = $2
+       AND used_at IS NULL
+       AND expires_at > NOW()
+     ORDER BY created_at DESC
+     LIMIT 1
+     FOR UPDATE`,
+    [userId, tokenHash]
+  );
+  return rows[0] || null;
+}
+
+export async function markLoginOtpUsed(id, client = pool) {
+  await client.query(
+    `UPDATE login_otps SET used_at = NOW() WHERE id = $1`,
+    [id]
+  );
+}
+
 export async function insertPasswordResetToken({ user_id, token_hash, expires_at }, client = pool) {
   const { rows } = await client.query(
     `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)

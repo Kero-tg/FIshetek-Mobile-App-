@@ -138,5 +138,59 @@ void main() {
         ),
       );
     });
+
+    test('login awaits email OTP and verifyLoginOtp persists issued tokens', () async {
+      final storage = InMemoryTokenStorage();
+      final mockHttp = MockClient((req) async {
+        if (req.url.path.endsWith('/auth/login')) {
+          return http.Response(
+            jsonEncode({
+              'otp_required': true,
+              'email': 'ahmed@example.com',
+              'expires_in_seconds': 600,
+              'message': 'Verification code sent to your email.',
+            }),
+            200,
+          );
+        }
+        if (req.url.path.endsWith('/auth/login/verify-otp')) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['email'], 'ahmed@example.com');
+          expect(body['code'], '123456');
+          return http.Response(
+            jsonEncode({
+              'user': {'id': 'u1', 'email': 'ahmed@example.com'},
+              'access_token': 'otp-access',
+              'refresh_token': 'otp-refresh',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = ApiClient(
+        httpClient: mockHttp,
+        tokenStorage: storage,
+        baseUrlProvider: () => 'http://localhost:3000/api/v1',
+      );
+      final auth = AuthApi(client);
+
+      final step1 = await auth.login(
+        email: 'ahmed@example.com',
+        password: 'StrongPassword123',
+      );
+      expect(step1['otp_required'], true);
+      expect(await storage.readTokens(), isNull);
+
+      final step2 = await auth.verifyLoginOtp(
+        email: 'ahmed@example.com',
+        code: '123456',
+      );
+      expect(step2['access_token'], 'otp-access');
+      final tokens = await storage.readTokens();
+      expect(tokens?.accessToken, 'otp-access');
+      expect(tokens?.refreshToken, 'otp-refresh');
+    });
   });
 }
