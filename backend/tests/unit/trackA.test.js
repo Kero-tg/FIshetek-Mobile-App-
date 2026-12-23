@@ -32,15 +32,49 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('registers, logs in, and rotates refresh tokens cleanly', async () => {
+  it('registers with email OTP, verifies signup OTP, allows resending while unverified, and rotates refresh tokens', async () => {
     let storedUser = null;
     const storedTokens = new Map();
+    const otps = [];
+    const sendEmailFn = vi.fn(async () => ({ delivered: true }));
 
     const repo = {
       findUserByEmail: vi.fn(async () => storedUser),
       createUser: vi.fn(async (data) => {
-        storedUser = { id: 'u-1', role: null, language: 'en', timezone: 'Africa/Cairo', ...data };
+        storedUser = {
+          id: 'u-1',
+          role: null,
+          language: 'en',
+          timezone: 'Africa/Cairo',
+          email_verified_at: null,
+          ...data,
+        };
         return storedUser;
+      }),
+      updatePendingUnverifiedUser: vi.fn(async ({ full_name, password_hash }) => {
+        storedUser = { ...storedUser, full_name, password_hash };
+        return storedUser;
+      }),
+      markEmailVerified: vi.fn(async () => {
+        storedUser = { ...storedUser, email_verified_at: new Date() };
+        return storedUser;
+      }),
+      invalidatePendingLoginOtps: vi.fn(async () => {
+        for (const o of otps) {
+          if (!o.used_at) o.used_at = new Date();
+        }
+      }),
+      insertLoginOtp: vi.fn(async (row) => {
+        const rec = { id: `otp-${otps.length + 1}`, used_at: null, ...row };
+        otps.push(rec);
+        return rec;
+      }),
+      findValidLoginOtp: vi.fn(async (_uid, hash) => {
+        return otps.find((o) => o.token_hash === hash && !o.used_at) || null;
+      }),
+      markLoginOtpUsed: vi.fn(async (id) => {
+        const o = otps.find((x) => x.id === id);
+        if (o) o.used_at = new Date();
       }),
       insertRefreshToken: vi.fn(async (row) => {
         storedTokens.set(row.token_hash, { ...row, revoked_at: null });
@@ -58,21 +92,50 @@ describe('Track A — Auth, Users, Profiles & Links', () => {
       }),
     };
 
-    const service = createAuthService({ repo, runTransaction: fakeTransaction });
-    const reg = await service.register({
+    const service = createAuthService({ repo, runTransaction: fakeTransaction, sendEmailFn });
+    const reg1 = await service.register({
+      full_name: 'Ahmed',
+      email: 'ahmed@test.local',
+      password: 'Password123!',
+    });
+    expect(reg1.otp_required).toBe(true);
+    expect(reg1.email).toBe('ahmed@test.local');
+    expect(sendEmailFn).toHaveBeenCalledTimes(1);
+
+    // Re-registering before verification updates the pending user and sends a fresh OTP
+    const reg2 = await service.register({
       full_name: 'Ahmed Ali',
       email: 'ahmed@test.local',
       password: 'Password123!',
     });
-    expect(reg.user.email).toBe('ahmed@test.local');
-    expect(reg.access_token).toBeTruthy();
-    expect(reg.refresh_token).toBeTruthy();
+    expect(reg2.otp_required).toBe(true);
+    expect(sendEmailFn).toHaveBeenCalledTimes(2);
+    const codeMatch = sendEmailFn.mock.calls[1][0].text.match(/(\d{6})/);
+    expect(codeMatch).toBeTruthy();
 
-    const rotated = await service.refresh({ refresh_token: reg.refresh_token });
-    expect(rotated.refresh_token).not.toBe(reg.refresh_token);
+    const verified = await service.verifyRegisterOtp({
+      email: 'ahmed@test.local',
+      code: codeMatch[1],
+    });
+    expect(verified.user.email).toBe('ahmed@test.local');
+    expect(verified.user.full_name).toBe('Ahmed Ali');
+    expect(verified.access_token).toBeTruthy();
+    expect(verified.refresh_token).toBeTruthy();
+
+    // Verified email cannot be registered again
+    await expect(
+      service.register({
+        full_name: 'Other User',
+        email: 'ahmed@test.local',
+        password: 'Password123!',
+      })
+    ).rejects.toMatchObject({ statusCode: 409, code: 'EMAIL_EXISTS' });
+
+    const rotated = await service.refresh({ refresh_token: verified.refresh_token });
+    expect(rotated.refresh_token).not.toBe(verified.refresh_token);
 
     // Reusing old refresh token must fail with 401
-    await expect(service.refresh({ refresh_token: reg.refresh_token })).rejects.toMatchObject({
+    await expect(service.refresh({ refresh_token: verified.refresh_token })).rejects.toMatchObject({
       statusCode: 401,
     });
   });

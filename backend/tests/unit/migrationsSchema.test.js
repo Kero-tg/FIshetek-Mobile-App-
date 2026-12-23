@@ -18,6 +18,7 @@ describe('SQL migrations and seed bank verification', () => {
       '005_alerts_notifs_ai_rewards.sql',
       '006_indexes.sql',
       '007_login_otps.sql',
+      '008_email_verification.sql',
     ]);
 
     const combined = (

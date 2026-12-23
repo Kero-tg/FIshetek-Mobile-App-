@@ -192,5 +192,60 @@ void main() {
       expect(tokens?.accessToken, 'otp-access');
       expect(tokens?.refreshToken, 'otp-refresh');
     });
+
+    test('register awaits email OTP and verifyRegisterOtp persists issued tokens', () async {
+      final storage = InMemoryTokenStorage();
+      final mockHttp = MockClient((req) async {
+        if (req.url.path.endsWith('/auth/register')) {
+          return http.Response(
+            jsonEncode({
+              'otp_required': true,
+              'email': 'sara@example.com',
+              'expires_in_seconds': 600,
+              'message': 'Verification code sent to your email.',
+            }),
+            201,
+          );
+        }
+        if (req.url.path.endsWith('/auth/register/verify-otp')) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['email'], 'sara@example.com');
+          expect(body['code'], '654321');
+          return http.Response(
+            jsonEncode({
+              'user': {'id': 'u2', 'email': 'sara@example.com', 'full_name': 'Sara'},
+              'access_token': 'reg-otp-access',
+              'refresh_token': 'reg-otp-refresh',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = ApiClient(
+        httpClient: mockHttp,
+        tokenStorage: storage,
+        baseUrlProvider: () => 'http://localhost:3000/api/v1',
+      );
+      final auth = AuthApi(client);
+
+      final regStep = await auth.register(
+        fullName: 'Sara',
+        email: 'sara@example.com',
+        password: 'StrongPassword123',
+      );
+      expect(regStep['otp_required'], true);
+      expect(await storage.readTokens(), isNull);
+
+      final verifyStep = await auth.verifyRegisterOtp(
+        email: 'sara@example.com',
+        code: '654321',
+      );
+      expect(verifyStep['access_token'], 'reg-otp-access');
+      final tokens = await storage.readTokens();
+      expect(tokens?.accessToken, 'reg-otp-access');
+      expect(tokens?.refreshToken, 'reg-otp-refresh');
+    });
   });
 }

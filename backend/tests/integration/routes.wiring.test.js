@@ -70,6 +70,7 @@ describe('Full API Route Wiring & Auth/Validation Gate', () => {
   it('validates public auth endpoints with 422 on invalid payloads', async () => {
     const cases = [
       ['/api/v1/auth/register', {}],
+      ['/api/v1/auth/register/verify-otp', { email: 'bad', code: '12' }],
       ['/api/v1/auth/login', { email: 'bad' }],
       ['/api/v1/auth/login/verify-otp', { email: 'bad', code: '12' }],
       ['/api/v1/auth/google', {}],

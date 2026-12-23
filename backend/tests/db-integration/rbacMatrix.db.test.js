@@ -17,12 +17,40 @@ describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => 
     await closePool();
   });
 
+  async function verifyLatestOtpForEmail(email, endpoint = '/api/v1/auth/register/verify-otp') {
+    const { rows: otpRows } = await pool.query(
+      `SELECT lo.id, lo.user_id
+       FROM login_otps lo
+       JOIN users u ON u.id = lo.user_id
+       WHERE u.email = $1 AND lo.used_at IS NULL
+       ORDER BY lo.created_at DESC
+       LIMIT 1`,
+      [email.toLowerCase()]
+    );
+    expect(otpRows).toHaveLength(1);
+    const knownCode = '654321';
+    const knownHash = crypto.createHash('sha256').update(knownCode).digest('hex');
+    await pool.query('UPDATE login_otps SET token_hash = $1 WHERE id = $2', [
+      knownHash,
+      otpRows[0].id,
+    ]);
+    const verified = await request(app).post(endpoint).send({
+      email,
+      code: knownCode,
+    });
+    expect(verified.status).toBe(200);
+    return verified.body;
+  }
+
   async function registerAndSetRole({ full_name, email, role }) {
     const reg = await request(app)
       .post('/api/v1/auth/register')
       .send({ full_name, email, password: 'Password123!' });
     expect(reg.status).toBe(201);
-    const token = reg.body.access_token;
+    expect(reg.body.otp_required).toBe(true);
+
+    const verified = await verifyLatestOtpForEmail(email, '/api/v1/auth/register/verify-otp');
+    const token = verified.access_token;
 
     const roleRes = await request(app)
       .post('/api/v1/users/role')
@@ -31,7 +59,7 @@ describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => 
     expect(roleRes.status).toBe(200);
 
     // Re-login or inspect me — authGuard loads fresh role directly from PostgreSQL
-    return { userId: reg.body.user.id, token, refreshToken: reg.body.refresh_token };
+    return { userId: verified.user.id, token, refreshToken: verified.refresh_token };
   }
 
   it('executes full onboarding, link consent loop, Ask-first=403, Caregiver read-only, Doctor write bounds, and revocation against PostgreSQL', async () => {
@@ -261,6 +289,11 @@ describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => 
       password: 'Password123!',
     });
     expect(reg.status).toBe(201);
+    expect(reg.body.otp_required).toBe(true);
+    const regVerified = await verifyLatestOtpForEmail(
+      'omar.otp@dbtest.local',
+      '/api/v1/auth/register/verify-otp'
+    );
 
     const badPass = await request(app).post('/api/v1/auth/login').send({
       email: 'omar.otp@dbtest.local',
@@ -277,8 +310,8 @@ describe('BE-026 Live PostgreSQL RBAC, Onboarding & ConsentGuard Matrix', () => 
     expect(loginStep.body.access_token).toBeUndefined();
 
     const { rows: otpRows } = await pool.query(
-      'SELECT id, used_at FROM login_otps WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
-      [reg.body.user.id]
+      'SELECT id, used_at FROM login_otps WHERE user_id = $1 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1',
+      [regVerified.user.id]
     );
     expect(otpRows).toHaveLength(1);
     expect(otpRows[0].used_at).toBeNull();

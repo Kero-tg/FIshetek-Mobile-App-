@@ -8,6 +8,11 @@ export function createAuthController(service = authService) {
       res.status(201).json(result);
     }),
 
+    verifyRegisterOtp: asyncHandler(async (req, res) => {
+      const result = await service.verifyRegisterOtp(req.validated.body);
+      res.status(200).json(result);
+    }),
+
     login: asyncHandler(async (req, res) => {
       const result = await service.login(req.validated.body);
       res.status(200).json(result);

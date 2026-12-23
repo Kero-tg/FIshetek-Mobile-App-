@@ -7,7 +7,7 @@ import { pool } from '../../db/pool.js';
  */
 export async function findUserByEmail(email, client = pool) {
   const { rows } = await client.query(
-    `SELECT id, email, password_hash, google_id, role, full_name, phone, language, timezone
+    `SELECT id, email, password_hash, google_id, role, full_name, phone, language, timezone, email_verified_at
      FROM users
      WHERE email = $1
      LIMIT 1`,
@@ -24,7 +24,7 @@ export async function findUserByEmail(email, client = pool) {
  */
 export async function findUserByGoogleOrEmail(googleId, email, client = pool) {
   const { rows } = await client.query(
-    `SELECT id, email, password_hash, google_id, role, full_name, phone, language, timezone
+    `SELECT id, email, password_hash, google_id, role, full_name, phone, language, timezone, email_verified_at
      FROM users
      WHERE google_id = $1 OR email = $2
      LIMIT 1`,
@@ -37,24 +37,67 @@ export async function findUserByGoogleOrEmail(googleId, email, client = pool) {
  * Inserts a new user account.
  */
 export async function createUser(
-  { email, password_hash = null, google_id = null, full_name, language = 'en', timezone = 'Africa/Cairo' },
+  {
+    email,
+    password_hash = null,
+    google_id = null,
+    full_name,
+    language = 'en',
+    timezone = 'Africa/Cairo',
+    email_verified_at = null,
+  },
   client = pool
 ) {
   const { rows } = await client.query(
-    `INSERT INTO users (email, password_hash, google_id, full_name, language, timezone)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, email, role, full_name, phone, language, timezone, created_at`,
-    [email.toLowerCase().trim(), password_hash, google_id, full_name.trim(), language, timezone]
+    `INSERT INTO users (email, password_hash, google_id, full_name, language, timezone, email_verified_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, email, role, full_name, phone, language, timezone, email_verified_at, created_at`,
+    [
+      email.toLowerCase().trim(),
+      password_hash,
+      google_id,
+      full_name.trim(),
+      language,
+      timezone,
+      email_verified_at,
+    ]
   );
   return rows[0];
+}
+
+export async function updatePendingUnverifiedUser(
+  { userId, full_name, password_hash },
+  client = pool
+) {
+  const { rows } = await client.query(
+    `UPDATE users
+     SET full_name = $1, password_hash = $2, updated_at = NOW()
+     WHERE id = $3 AND email_verified_at IS NULL AND google_id IS NULL
+     RETURNING id, email, role, full_name, phone, language, timezone, email_verified_at`,
+    [full_name.trim(), password_hash, userId]
+  );
+  return rows[0] || null;
+}
+
+export async function markEmailVerified(userId, client = pool) {
+  const { rows } = await client.query(
+    `UPDATE users
+     SET email_verified_at = COALESCE(email_verified_at, NOW()), updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, email, role, full_name, phone, language, timezone, email_verified_at`,
+    [userId]
+  );
+  return rows[0] || null;
 }
 
 export async function attachGoogleId(userId, googleId, client = pool) {
   const { rows } = await client.query(
     `UPDATE users
-     SET google_id = $1, updated_at = NOW()
+     SET google_id = $1,
+         email_verified_at = COALESCE(email_verified_at, NOW()),
+         updated_at = NOW()
      WHERE id = $2
-     RETURNING id, email, role, full_name, phone, language, timezone`,
+     RETURNING id, email, role, full_name, phone, language, timezone, email_verified_at`,
     [googleId, userId]
   );
   return rows[0] || null;

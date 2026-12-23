@@ -96,22 +96,86 @@ export function createAuthService({
   verifyGoogleFn = defaultVerifyGoogleIdToken,
   sendEmailFn = sendEmail,
 } = {}) {
+  async function storeOtpInTransaction(user, client) {
+    const otp = generateSixDigitOtp();
+    const ttlSeconds = 600;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    await repo.invalidatePendingLoginOtps(user.id, client);
+    await repo.insertLoginOtp(
+      {
+        user_id: user.id,
+        token_hash: hashToken(otp),
+        expires_at: expiresAt,
+      },
+      client
+    );
+    return { otp, ttlSeconds };
+  }
+
+  async function verifyOtpAndIssueTokens({ email, code }) {
+    const user = await repo.findUserByEmail(email);
+    if (!user) {
+      throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
+    }
+
+    const tokenHash = hashToken(code);
+    return runTransaction(async (client) => {
+      const otpRow = await repo.findValidLoginOtp(user.id, tokenHash, client);
+      if (!otpRow) {
+        throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
+      }
+      await repo.markLoginOtpUsed(otpRow.id, client);
+      const verifiedUser =
+        !user.email_verified_at && typeof repo.markEmailVerified === 'function'
+          ? (await repo.markEmailVerified(user.id, client)) || user
+          : user;
+      const tokens = await issueTokenPair(verifiedUser, client, repo);
+      return { user: sanitizeUser(verifiedUser), ...tokens };
+    });
+  }
+
   return {
     async register({ full_name, email, password }) {
       const existing = await repo.findUserByEmail(email);
-      if (existing) {
+      if (existing && (existing.email_verified_at || existing.google_id)) {
         throw new AppError(409, ERROR_CODES.EMAIL_EXISTS, 'Email is already registered');
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
-      return runTransaction(async (client) => {
-        const user = await repo.createUser(
-          { email, password_hash: passwordHash, full_name },
-          client
-        );
-        const tokens = await issueTokenPair(user, client, repo);
-        return { user: sanitizeUser(user), ...tokens };
+      const { user, otp, ttlSeconds } = await runTransaction(async (client) => {
+        const targetUser =
+          existing && typeof repo.updatePendingUnverifiedUser === 'function'
+            ? await repo.updatePendingUnverifiedUser(
+                { userId: existing.id, full_name, password_hash: passwordHash },
+                client
+              )
+            : await repo.createUser(
+                { email, password_hash: passwordHash, full_name, email_verified_at: null },
+                client
+              );
+        if (!targetUser) {
+          throw new AppError(409, ERROR_CODES.EMAIL_EXISTS, 'Email is already registered');
+        }
+        const issued = await storeOtpInTransaction(targetUser, client);
+        return { user: targetUser, ...issued };
       });
+
+      await deliverOtpEmail(sendEmailFn, {
+        to: user.email,
+        subject: 'FiS7etk Email Verification Code',
+        text: `Your FiS7etk account verification code is: ${otp}\nThis code expires in 10 minutes.`,
+      });
+
+      return {
+        otp_required: true,
+        email: user.email,
+        expires_in_seconds: ttlSeconds,
+        message: 'Verification code sent to your email.',
+      };
+    },
+
+    async verifyRegisterOtp(payload) {
+      return verifyOtpAndIssueTokens(payload);
     },
 
     async login({ email, password }) {
@@ -125,21 +189,9 @@ export function createAuthService({
         throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid email or password');
       }
 
-      const otp = generateSixDigitOtp();
-      const ttlSeconds = 600;
-      const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
-
-      await runTransaction(async (client) => {
-        await repo.invalidatePendingLoginOtps(user.id, client);
-        await repo.insertLoginOtp(
-          {
-            user_id: user.id,
-            token_hash: hashToken(otp),
-            expires_at: expiresAt,
-          },
-          client
-        );
-      });
+      const { otp, ttlSeconds } = await runTransaction((client) =>
+        storeOtpInTransaction(user, client)
+      );
 
       await deliverOtpEmail(sendEmailFn, {
         to: user.email,
@@ -155,22 +207,8 @@ export function createAuthService({
       };
     },
 
-    async verifyLoginOtp({ email, code }) {
-      const user = await repo.findUserByEmail(email);
-      if (!user) {
-        throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
-      }
-
-      const tokenHash = hashToken(code);
-      return runTransaction(async (client) => {
-        const otpRow = await repo.findValidLoginOtp(user.id, tokenHash, client);
-        if (!otpRow) {
-          throw new AppError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired verification code');
-        }
-        await repo.markLoginOtpUsed(otpRow.id, client);
-        const tokens = await issueTokenPair(user, client, repo);
-        return { user: sanitizeUser(user), ...tokens };
-      });
+    async verifyLoginOtp(payload) {
+      return verifyOtpAndIssueTokens(payload);
     },
 
     async googleLogin({ id_token }) {
@@ -190,11 +228,14 @@ export function createAuthService({
               email: profile.email,
               google_id: profile.googleId,
               full_name: profile.fullName,
+              email_verified_at: new Date(),
             },
             client
           );
         } else if (!user.google_id) {
           user = await repo.attachGoogleId(user.id, profile.googleId, client);
+        } else if (!user.email_verified_at && typeof repo.markEmailVerified === 'function') {
+          user = (await repo.markEmailVerified(user.id, client)) || user;
         }
 
         const tokens = await issueTokenPair(user, client, repo);

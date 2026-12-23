@@ -79,7 +79,9 @@ extension AppStateApi on AppState {
     return hydrateFromAuthMe();
   }
 
-  Future<String> registerWithEmail({
+  /// Registers a new email/password account on `/auth/register`.
+  /// Returns `null` when email OTP verification is required before issuing tokens.
+  Future<String?> registerWithEmail({
     required String fullName,
     required String emailInput,
     required String password,
@@ -89,19 +91,18 @@ extension AppStateApi on AppState {
       email: emailInput,
       password: password,
     );
-    isDemoMode = false;
-    isLoggedIn = true;
-    _clearCollectionsForLiveSession();
-    final user = _asMap(res['user']);
-    userId = user['id']?.toString();
-    name = user['full_name']?.toString() ?? fullName;
-    email = user['email']?.toString() ?? emailInput;
-    language = user['language']?.toString() ?? 'en';
-    timezone = user['timezone']?.toString() ?? 'Africa/Cairo';
-    profileSetupComplete = false;
-    conditionsComplete = false;
-    notifyListeners();
-    return '/role';
+    if (res['otp_required'] == true || res['access_token'] == null) {
+      return null;
+    }
+    return hydrateFromAuthMe();
+  }
+
+  Future<String> verifyRegisterOtp({
+    required String emailInput,
+    required String code,
+  }) async {
+    await authApi.verifyRegisterOtp(email: emailInput, code: code);
+    return hydrateFromAuthMe();
   }
 
   Future<String> loginWithGoogleToken(String idToken) async {
