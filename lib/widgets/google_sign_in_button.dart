@@ -14,10 +14,12 @@ class GoogleSignInButton extends StatefulWidget {
   const GoogleSignInButton({
     super.key,
     this.disabled = false,
+    this.hidden = false,
     this.onLoadingChanged,
   });
 
   final bool disabled;
+  final bool hidden;
   final ValueChanged<bool>? onLoadingChanged;
 
   @override
@@ -139,6 +141,13 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
         isDisabled: isDisabled,
         onPressed: _handleInteractivePress,
       );
+    }
+
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    if (widget.hidden || !isCurrentRoute) {
+      // Remove HtmlElementView from the DOM while dialogs/pushed routes are active
+      // so pointer clicks never bleed through to the Google iframe.
+      return const SizedBox(height: 48);
     }
 
     return FutureBuilder<void>(

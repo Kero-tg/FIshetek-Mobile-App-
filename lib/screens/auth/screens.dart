@@ -213,6 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final password = TextEditingController();
   bool obscure = true;
   bool loading = false;
+  bool _dialogOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -302,19 +303,24 @@ class _LoginScreenState extends State<LoginScreen> {
                             if (nextRoute == null) {
                               final targetEmail = email.text.trim();
                               final currentPass = password.text;
-                              await _showEmailOtpDialog(
+                              await Navigator.push<void>(
                                 context,
-                                targetEmail: targetEmail,
-                                description:
-                                    'Enter the 6-digit login code sent to $targetEmail',
-                                onResend: () => AppState.instance.authApi.login(
-                                  email: targetEmail,
-                                  password: currentPass,
-                                ),
-                                onVerify: (code) =>
-                                    AppState.instance.verifyLoginOtp(
-                                  emailInput: targetEmail,
-                                  code: code,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => EmailOtpScreen(
+                                    targetEmail: targetEmail,
+                                    description:
+                                        'Enter the 6-digit login code sent to $targetEmail',
+                                    onResend: () =>
+                                        AppState.instance.authApi.login(
+                                      email: targetEmail,
+                                      password: currentPass,
+                                    ),
+                                    onVerify: (code) =>
+                                        AppState.instance.verifyLoginOtp(
+                                      emailInput: targetEmail,
+                                      code: code,
+                                    ),
+                                  ),
                                 ),
                               );
                             } else {
@@ -359,6 +365,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 GoogleSignInButton(
                   disabled: loading,
+                  hidden: _dialogOpen,
                   onLoadingChanged: (v) {
                     if (mounted) setState(() => loading = v);
                   },
@@ -466,7 +473,9 @@ class _LoginScreenState extends State<LoginScreen> {
     var stepReset = false;
     var submitting = false;
 
-    await showDialog<void>(
+    setState(() => _dialogOpen = true);
+    try {
+      await showDialog<void>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -545,135 +554,183 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
     );
-    emailCtrl.dispose();
-    codeCtrl.dispose();
-    newPassCtrl.dispose();
+    } finally {
+      if (mounted) setState(() => _dialogOpen = false);
+      emailCtrl.dispose();
+      codeCtrl.dispose();
+      newPassCtrl.dispose();
+    }
   }
 }
 
-Future<void> _showEmailOtpDialog(
-  BuildContext context, {
-  required String targetEmail,
-  required String description,
-  required Future<void> Function() onResend,
-  required Future<String> Function(String code) onVerify,
-}) async {
-  final codeCtrl = TextEditingController();
-  var submitting = false;
-  var resending = false;
-  String? errorText;
+/// Dedicated OTP verification page (replaces dialog overlay to prevent web iframe click-through).
+class EmailOtpScreen extends StatefulWidget {
+  const EmailOtpScreen({
+    super.key,
+    required this.targetEmail,
+    required this.description,
+    required this.onResend,
+    required this.onVerify,
+  });
 
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (ctx, setDialogState) => AlertDialog(
-        title: const Text('Email Verification'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              description,
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: codeCtrl,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                labelText: '6-digit OTP code',
-                counterText: '',
+  final String targetEmail;
+  final String description;
+  final Future<void> Function() onResend;
+  final Future<String> Function(String code) onVerify;
+
+  @override
+  State<EmailOtpScreen> createState() => _EmailOtpScreenState();
+}
+
+class _EmailOtpScreenState extends State<EmailOtpScreen> {
+  final _codeCtrl = TextEditingController();
+  bool _submitting = false;
+  bool _resending = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting || _resending) return;
+    final code = _codeCtrl.text.trim();
+    if (code.length != 6) {
+      setState(() => _errorText = 'Enter the 6-digit verification code.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+    try {
+      final route = await widget.onVerify(code);
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorText = formatApiError(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_submitting || _resending) return;
+    setState(() {
+      _resending = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onResend();
+      if (!mounted) return;
+      showSuccessSnackBar(
+        context,
+        'A new verification code was sent to ${widget.targetEmail}',
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorText = formatApiError(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _resending = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Email Verification')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.mint,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Icon(
+                  Icons.mark_email_read_outlined,
+                  size: 32,
+                  color: AppColors.primary,
+                ),
               ),
-            ),
-            if (errorText != null) ...[
+              const SizedBox(height: 20),
+              const Text(
+                'Verify your email',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
-                errorText!,
-                style: const TextStyle(color: AppColors.red, fontSize: 12),
+                widget.description,
+                style: const TextStyle(color: AppColors.muted, fontSize: 15),
+              ),
+              const SizedBox(height: 28),
+              TextField(
+                controller: _codeCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: '6-digit OTP code',
+                  hintText: '000000',
+                  prefixIcon: Icon(Icons.pin_outlined),
+                  counterText: '',
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _errorText!,
+                  style: const TextStyle(color: AppColors.red, fontSize: 13),
+                ),
+              ],
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _submitting || _resending ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Verify'),
+              ),
+              const SizedBox(height: 12),
+              Center(
+                child: TextButton(
+                  onPressed: _submitting || _resending ? null : _resend,
+                  child: Text(
+                    _resending ? 'Sending...' : 'Resend Code',
+                  ),
+                ),
               ),
             ],
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: submitting || resending
-                ? null
-                : () async {
-                    setDialogState(() {
-                      resending = true;
-                      errorText = null;
-                    });
-                    try {
-                      await onResend();
-                      if (!context.mounted) return;
-                      showSuccessSnackBar(
-                        context,
-                        'A new verification code was sent to $targetEmail',
-                      );
-                    } catch (e) {
-                      if (ctx.mounted) {
-                        setDialogState(() => errorText = formatApiError(e));
-                      }
-                    } finally {
-                      if (ctx.mounted) {
-                        setDialogState(() => resending = false);
-                      }
-                    }
-                  },
-            child: Text(resending ? 'Sending...' : 'Resend Code'),
-          ),
-          TextButton(
-            onPressed: submitting ? null : () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: submitting || resending
-                ? null
-                : () async {
-                    final code = codeCtrl.text.trim();
-                    if (code.length != 6) {
-                      setDialogState(
-                        () => errorText = 'Enter the 6-digit verification code.',
-                      );
-                      return;
-                    }
-                    setDialogState(() {
-                      submitting = true;
-                      errorText = null;
-                    });
-                    try {
-                      final route = await onVerify(code);
-                      if (!dialogCtx.mounted || !context.mounted) return;
-                      Navigator.pop(dialogCtx);
-                      Navigator.pushReplacementNamed(context, route);
-                    } catch (e) {
-                      if (ctx.mounted) {
-                        setDialogState(() => errorText = formatApiError(e));
-                      }
-                    } finally {
-                      if (ctx.mounted) {
-                        setDialogState(() => submitting = false);
-                      }
-                    }
-                  },
-            child: submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text('Verify'),
-          ),
-        ],
       ),
-    ),
-  );
-  codeCtrl.dispose();
+    );
+  }
 }
 
 class RegisterScreen extends StatefulWidget {
@@ -862,21 +919,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               final targetEmail = email.text.trim();
                               final fullName = name.text.trim();
                               final currentPass = password.text;
-                              await _showEmailOtpDialog(
+                              await Navigator.push<void>(
                                 context,
-                                targetEmail: targetEmail,
-                                description:
-                                    'Enter the 6-digit verification code sent to $targetEmail',
-                                onResend: () =>
-                                    AppState.instance.authApi.register(
-                                  fullName: fullName,
-                                  email: targetEmail,
-                                  password: currentPass,
-                                ),
-                                onVerify: (code) =>
-                                    AppState.instance.verifyRegisterOtp(
-                                  emailInput: targetEmail,
-                                  code: code,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => EmailOtpScreen(
+                                    targetEmail: targetEmail,
+                                    description:
+                                        'Enter the 6-digit verification code sent to $targetEmail',
+                                    onResend: () =>
+                                        AppState.instance.authApi.register(
+                                      fullName: fullName,
+                                      email: targetEmail,
+                                      password: currentPass,
+                                    ),
+                                    onVerify: (code) =>
+                                        AppState.instance.verifyRegisterOtp(
+                                      emailInput: targetEmail,
+                                      code: code,
+                                    ),
+                                  ),
                                 ),
                               );
                             } else {
