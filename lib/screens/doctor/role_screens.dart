@@ -262,7 +262,11 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
                   patient,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-                subtitle: const Text('Last reading: 128 mg/dL'),
+                subtitle: Text(
+                  AppState.instance.glucoseReadings.isNotEmpty
+                      ? 'Last reading: ${AppState.instance.latestGlucoseValue} mg/dL'
+                      : 'No readings yet',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   AppState.instance.selectedPatient = patient;
@@ -395,22 +399,26 @@ class CaregiverPatientScreen extends StatelessWidget {
               color: AppColors.primary,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Latest glucose', style: TextStyle(color: Colors.white70)),
-                SizedBox(height: 6),
+                const Text('Latest glucose', style: TextStyle(color: Colors.white70)),
+                const SizedBox(height: 6),
                 Text(
-                  '128 mg/dL',
-                  style: TextStyle(
+                  AppState.instance.glucoseReadings.isNotEmpty
+                      ? '${AppState.instance.latestGlucoseValue} mg/dL'
+                      : '-- mg/dL',
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
-                  'Before meal · 9:20 AM',
-                  style: TextStyle(color: Colors.white),
+                  AppState.instance.glucoseReadings.isNotEmpty
+                      ? '${AppState.instance.glucoseReadings.first['tag'] ?? ''} · ${AppState.instance.glucoseReadings.first['time'] ?? ''}'
+                      : 'No readings recorded yet',
+                  style: const TextStyle(color: Colors.white),
                 ),
               ],
             ),

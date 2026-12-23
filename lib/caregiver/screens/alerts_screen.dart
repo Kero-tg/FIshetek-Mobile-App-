@@ -20,7 +20,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
   List<AlertItem> get _visible {
     final state = AppState.instance;
     final List<AlertItem> mapped;
-    if (!state.isDemoMode && state.alerts.isNotEmpty) {
+    if (!state.isDemoMode) {
       mapped = state.alerts.map((a) {
         final severity = (a['severity'] ?? 'Warning').toString();
         final type = severity == 'Critical'

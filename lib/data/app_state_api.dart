@@ -34,7 +34,11 @@ extension AppStateApi on AppState {
     followUps.clear();
     deniedClinicianSections.clear();
     conditions.clear();
-    diabetesType = 'Type 2 Diabetes';
+    diabetesType = '';
+    doctorName = '';
+    doctorPlanNotes = '';
+    lastPlanUpdateTime = '';
+    shareCode = '';
     selectedPatientReport = {};
     selectedPatient = '';
     selectedPatientId = null;

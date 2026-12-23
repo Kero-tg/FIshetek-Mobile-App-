@@ -215,7 +215,7 @@ class HeaderActions extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         InkWell(
           customBorder: const CircleBorder(),
-          onTap: () => showInfo(context, 'No new notifications (mock)'),
+          onTap: () => Navigator.pushNamed(context, '/caregiver-alerts'),
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: Stack(clipBehavior: Clip.none, children: [
@@ -236,7 +236,7 @@ class HeaderActions extends StatelessWidget {
         const SizedBox(width: 6),
         InkWell(
           customBorder: const CircleBorder(),
-          onTap: () => showInfo(context, 'Profile (mock)'),
+          onTap: () => Navigator.pushNamed(context, '/caregiver-profile'),
           child: const CircleIcon(Icons.person_outline_rounded,
               size: 44, bg: CareColors.primary, color: Colors.white),
         ),

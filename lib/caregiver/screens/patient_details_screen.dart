@@ -222,24 +222,41 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               ],
             ]),
             const SizedBox(height: 8),
-            GlucoseChart(
-              values: !state.isDemoMode &&
-                      state.selectedPatientReport['series'] is List &&
-                      (state.selectedPatientReport['series'] as List).length >= 2
-                  ? (state.selectedPatientReport['series'] as List)
-                      .map((e) => (e is Map ? (e['value'] as num?)?.toDouble() : null))
-                      .whereType<double>()
-                      .toList()
-                  : MockData.glucoseValues(_days),
-              labels: !state.isDemoMode &&
-                      state.selectedPatientReport['series'] is List &&
-                      (state.selectedPatientReport['series'] as List).length >= 2
-                  ? (state.selectedPatientReport['series'] as List)
-                      .map((e) => (e is Map ? e['label']?.toString() ?? '' : ''))
-                      .toList()
-                  : MockData.glucoseLabels(_days),
-              high: state.glucoseAlertThreshold.toDouble(),
-            ),
+            if (!state.isDemoMode)
+              Builder(builder: (_) {
+                final series = state.selectedPatientReport['series'];
+                final list = series is List ? series : const [];
+                final values = list
+                    .map((e) => e is Map ? (e['value'] as num?)?.toDouble() : null)
+                    .whereType<double>()
+                    .toList();
+                final labels = list
+                    .map((e) => e is Map ? e['label']?.toString() ?? '' : '')
+                    .toList();
+                if (values.length < 2) {
+                  return SizedBox(
+                    height: 120,
+                    child: Center(
+                      child: Text(
+                        'No glucose readings available for this range yet.',
+                        style: careText(12.5, color: CareColors.gray),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+                return GlucoseChart(
+                  values: values,
+                  labels: labels,
+                  high: state.glucoseAlertThreshold.toDouble(),
+                );
+              })
+            else
+              GlucoseChart(
+                values: MockData.glucoseValues(_days),
+                labels: MockData.glucoseLabels(_days),
+                high: state.glucoseAlertThreshold.toDouble(),
+              ),
           ]),
         ),
       const SizedBox(height: 14),
