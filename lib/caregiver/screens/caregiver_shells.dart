@@ -143,7 +143,7 @@ class _CaregiverHomeShellState extends State<CaregiverHomeShell> {
                 NavItemData(
                   Icons.notifications_none_rounded,
                   'Alerts',
-                  badge: state.alerts.isNotEmpty ? state.alerts.length : null,
+                  badge: state.alerts.length,
                 ),
                 const NavItemData(Icons.bar_chart_rounded, 'Reports'),
                 const NavItemData(Icons.person_outline_rounded, 'Profile'),

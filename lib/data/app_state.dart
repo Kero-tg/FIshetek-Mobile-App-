@@ -5,6 +5,7 @@ import '../services/api_exception.dart';
 import '../services/api_mappers.dart';
 import '../services/auth_api.dart';
 import '../services/doctor_api.dart';
+import '../services/google_auth_service.dart';
 import '../services/links_api.dart';
 import '../services/patient_api.dart';
 
@@ -52,19 +53,24 @@ class AppNotification {
 
 class AppState extends ChangeNotifier {
   AppState._() {
-    apiClient = ApiClient(onSessionExpired: _handleSessionExpired);
-    authApi = AuthApi(apiClient);
-    patientApi = PatientApi(apiClient);
-    linksApi = LinksApi(apiClient);
-    doctorApi = DoctorApi(apiClient);
+    configureApiClient(ApiClient(onSessionExpired: _handleSessionExpired));
   }
   static final AppState instance = AppState._();
 
-  late final ApiClient apiClient;
-  late final AuthApi authApi;
-  late final PatientApi patientApi;
-  late final LinksApi linksApi;
-  late final DoctorApi doctorApi;
+  late ApiClient apiClient;
+  late AuthApi authApi;
+  late PatientApi patientApi;
+  late LinksApi linksApi;
+  late DoctorApi doctorApi;
+
+  @visibleForTesting
+  void configureApiClient(ApiClient client) {
+    apiClient = client;
+    authApi = AuthApi(client);
+    patientApi = PatientApi(client);
+    linksApi = LinksApi(client);
+    doctorApi = DoctorApi(client);
+  }
 
   bool isDemoMode = true;
   bool isSyncing = false;

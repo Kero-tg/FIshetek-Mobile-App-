@@ -33,6 +33,8 @@ extension AppStateApi on AppState {
     aiMessages.clear();
     followUps.clear();
     deniedClinicianSections.clear();
+    conditions.clear();
+    diabetesType = 'Type 2 Diabetes';
     selectedPatientReport = {};
     selectedPatient = '';
     selectedPatientId = null;
@@ -112,6 +114,7 @@ extension AppStateApi on AppState {
       if (!isDemoMode) {
         await authApi.logout();
       }
+      await GoogleAuthService.instance.signOut();
     } finally {
       isLoggedIn = false;
       isDemoMode = true;
@@ -237,23 +240,33 @@ extension AppStateApi on AppState {
     required Set<String> uiConditions,
     String? uiDiabetesType,
   }) async {
+    // Snapshot first because callers commonly pass `this.conditions` directly;
+    // clearing `conditions` before copying would wipe `uiConditions` to empty.
+    final nextConditions = Set<String>.from(uiConditions);
+    final hasDiabetes = nextConditions.contains('Diabetes');
+    final effectiveDiabetesType =
+        uiDiabetesType ?? (hasDiabetes ? diabetesType : null);
+
+    if (!isDemoMode) {
+      final apiConditions =
+          nextConditions.map(ApiMappers.conditionToApi).toList();
+      await authApi.updatePatientConditions(
+        conditions: apiConditions,
+        diabetesType: hasDiabetes
+            ? ApiMappers.diabetesTypeToApi(effectiveDiabetesType)
+            : null,
+      );
+    }
+
     conditions
       ..clear()
-      ..addAll(uiConditions);
+      ..addAll(nextConditions);
     if (uiDiabetesType != null) {
       diabetesType = uiDiabetesType;
     }
     conditionsComplete = true;
 
     if (!isDemoMode) {
-      final apiConditions =
-          uiConditions.map(ApiMappers.conditionToApi).toList();
-      final hasDiabetes = apiConditions.contains('Diabetes');
-      await authApi.updatePatientConditions(
-        conditions: apiConditions,
-        diabetesType:
-            hasDiabetes ? ApiMappers.diabetesTypeToApi(uiDiabetesType) : null,
-      );
       await refreshPatientDashboard();
     } else {
       notifyListeners();
@@ -1416,6 +1429,9 @@ extension AppStateApi on AppState {
     isDemoMode = true;
     isLoggedIn = true;
     role = demoRole;
+    if (conditions.isEmpty) {
+      conditions.add('Diabetes');
+    }
     if (glucoseReadings.isEmpty) {
       glucoseReadings.addAll([
         {

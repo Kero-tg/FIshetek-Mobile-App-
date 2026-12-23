@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/api_feedback.dart';
+import '../../widgets/google_sign_in_button.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -344,21 +345,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: loading
-                      ? null
-                      : () => _showGoogleSignInDialog(context, title: 'Google Sign-In'),
-                  icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-                  label: const Text('Continue with Google'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.text,
-                    side: const BorderSide(color: Color(0xFFDCE5E2)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
+                GoogleSignInButton(
+                  disabled: loading,
+                  onLoadingChanged: (v) {
+                    if (mounted) setState(() => loading = v);
+                  },
                 ),
                 const SizedBox(height: 18),
                 Wrap(
@@ -662,77 +653,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     codeCtrl.dispose();
   }
-
-  Future<void> _showGoogleSignInDialog(
-    BuildContext context, {
-    String title = 'Google Sign-In',
-  }) =>
-      _showGoogleOAuthDialog(context, title: title);
-}
-
-Future<void> _showGoogleOAuthDialog(
-  BuildContext context, {
-  String title = 'Google Sign-In',
-}) async {
-  final tokenCtrl = TextEditingController();
-  var submitting = false;
-  await showDialog<void>(
-    context: context,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (ctx, setDialogState) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Paste a Google ID token from OAuth sign-in to verify via POST /auth/google.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: tokenCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Google ID Token',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: submitting
-                ? null
-                : () async {
-                    if (tokenCtrl.text.trim().isEmpty) return;
-                    setDialogState(() => submitting = true);
-                    try {
-                      final route = await AppState.instance
-                          .loginWithGoogleToken(tokenCtrl.text);
-                      if (!dialogCtx.mounted || !context.mounted) return;
-                      Navigator.pop(dialogCtx);
-                      Navigator.pushReplacementNamed(context, route);
-                    } catch (e) {
-                      if (context.mounted) {
-                        showErrorSnackBar(context, e);
-                      }
-                    } finally {
-                      if (ctx.mounted) {
-                        setDialogState(() => submitting = false);
-                      }
-                    }
-                  },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    ),
-  );
-  tokenCtrl.dispose();
 }
 
 class RegisterScreen extends StatefulWidget {
@@ -946,24 +866,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: loading
-                      ? null
-                      : () => _showGoogleOAuthDialog(
-                            context,
-                            title: 'Continue with Google',
-                          ),
-                  icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-                  label: const Text('Continue with Google'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.text,
-                    side: const BorderSide(color: Color(0xFFDCE5E2)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
+                GoogleSignInButton(
+                  disabled: loading,
+                  onLoadingChanged: (v) {
+                    if (mounted) setState(() => loading = v);
+                  },
                 ),
                 const SizedBox(height: 14),
                 Wrap(

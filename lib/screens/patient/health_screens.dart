@@ -1029,11 +1029,12 @@ class _DailyCheckInScreenState extends State<DailyCheckInScreen> {
         'text': 'Did you take all your scheduled medications today?',
         'options': ['yes', 'no'],
       },
-      const {
-        'id': 'energy_level',
-        'text': 'How was your energy level?',
-        'options': ['High', 'Moderate', 'Low'],
-      },
+      if (AppState.instance.isDemoMode)
+        const {
+          'id': 'energy_level',
+          'text': 'How was your energy level?',
+          'options': ['High', 'Moderate', 'Low'],
+        },
     ];
   }
 

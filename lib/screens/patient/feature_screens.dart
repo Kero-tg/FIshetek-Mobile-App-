@@ -391,7 +391,9 @@ class _ConditionSelectionScreenState extends State<ConditionSelectionScreen> {
                         setState(() => loading = true);
                         try {
                           await AppState.instance.savePatientConditionsApi(
-                            uiConditions: AppState.instance.conditions,
+                            uiConditions: Set<String>.from(
+                              AppState.instance.conditions,
+                            ),
                           );
                           if (!context.mounted) return;
                           Navigator.pushNamedAndRemoveUntil(
@@ -554,7 +556,10 @@ class _DiabetesTypeScreenState extends State<DiabetesTypeScreen> {
                         setState(() => loading = true);
                         try {
                           await AppState.instance.savePatientConditionsApi(
-                            uiConditions: AppState.instance.conditions,
+                            uiConditions: {
+                              ...AppState.instance.conditions,
+                              'Diabetes',
+                            },
                             uiDiabetesType: AppState.instance.diabetesType,
                           );
                           if (!context.mounted) return;
