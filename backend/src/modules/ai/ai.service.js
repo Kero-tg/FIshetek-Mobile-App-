@@ -43,11 +43,12 @@ export function createAiService({
           context: enrichedContext,
           language,
         });
-      } catch {
+      } catch (err) {
+        console.warn('[AI] LLM provider failed, using contextual fallback:', err?.message || err);
         rawReply = '';
       }
 
-      const { reply } = sanitizeAssistantReply(rawReply, enrichedContext, language);
+      const { reply } = sanitizeAssistantReply(rawReply, enrichedContext, language, message);
       await repo.insertAiMessage({ patient_id: user.id, sender: 'assistant', content: reply });
 
       return {

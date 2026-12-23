@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildContextualAssistantReply,
   buildNonDiagnosticSystemPrompt,
   detectLanguage,
   getLocalizedDisclaimer,
@@ -48,5 +49,29 @@ describe('AI Safety Guardrails (Rule 7)', () => {
     const prompt = buildNonDiagnosticSystemPrompt(sampleContext, 'en');
     expect(prompt).toContain('NEVER diagnose');
     expect(prompt).toContain('NEVER prescribe');
+  });
+
+  it('produces topic-specific non-static fallback replies in Arabic and English', () => {
+    const richCtx = {
+      ...sampleContext,
+      profile: { full_name: 'Ahmed', diabetes_type: 'Type 2' },
+      vitalsSummary: [
+        { vital_type: 'glucose', count: 5, avg_val: 118, min_val: 96, max_val: 142 },
+        { vital_type: 'bp', count: 2, avg_val: 125, min_val: 120, max_val: 130 },
+      ],
+      activeMeds: [{ name: 'Metformin', dose: '500 mg' }],
+    };
+
+    const greeting = buildContextualAssistantReply(richCtx, 'ar', 'اهلا');
+    const glucoseReply = buildContextualAssistantReply(richCtx, 'ar', 'قراءات السكر عندي اخبارها ايه');
+    const medsReply = buildContextualAssistantReply(richCtx, 'en', 'How is my medication adherence?');
+    const bpReply = buildContextualAssistantReply(richCtx, 'en', 'What is my blood pressure average?');
+
+    expect(greeting).toContain('Ahmed');
+    expect(glucoseReply).toContain('118');
+    expect(medsReply).toContain('Metformin');
+    expect(medsReply).toContain('90%');
+    expect(bpReply).toContain('125 mmHg');
+    expect(new Set([greeting, glucoseReply, medsReply, bpReply]).size).toBe(4);
   });
 });

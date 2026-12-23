@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../../config/env.js';
-import { buildSafeDataSummaryFallback } from './aiSafety.service.js';
+import { buildContextualAssistantReply } from './aiSafety.service.js';
 
 let cachedGeminiClient = null;
 let cachedGeminiKey = null;
@@ -28,16 +28,9 @@ function formatInteractionInput(messages) {
  * Pluggable LLM adapter supporting 'mock' (deterministic summary from context), 'gemini' (@google/genai Interactions + generateContent), and 'openai'.
  */
 export async function generateLlmResponse({ systemPrompt, messages, context, language }) {
+  const lastUserMessage = messages[messages.length - 1]?.content || '';
   if (env.LLM_PROVIDER === 'mock' || !env.LLM_API_KEY) {
-    const lastUserMessage = messages[messages.length - 1]?.content || '';
-    const wantsUnsafeTest = /diagnose|dose/i.test(lastUserMessage);
-    const summary = buildSafeDataSummaryFallback(context, language);
-    if (wantsUnsafeTest) {
-      return language === 'ar'
-        ? `بناءً على بياناتك المسجلة فقط: ${summary}`
-        : `Based on your recorded data only: ${summary}`;
-    }
-    return summary;
+    return buildContextualAssistantReply(context, language, lastUserMessage);
   }
 
   if (env.LLM_PROVIDER === 'openai') {
@@ -68,7 +61,7 @@ export async function generateLlmResponse({ systemPrompt, messages, context, lan
 
   // Gemini via official @google/genai SDK (Interactions API primary, generateContent fallback)
   const ai = getGeminiClient();
-  const model = env.LLM_MODEL || 'gemini-helium';
+  const model = env.LLM_MODEL || 'gemini-2.5-flash';
 
   try {
     const interaction = await ai.interactions.create({

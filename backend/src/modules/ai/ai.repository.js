@@ -49,6 +49,33 @@ export async function getPatientAiContext(patientId, client = pool) {
     [patientId]
   );
 
+  const { rows: recentVitals } = await client.query(
+    `SELECT vital_type, value_primary, value_secondary, unit, context_tag, recorded_at
+     FROM vital_readings
+     WHERE patient_id = $1
+     ORDER BY recorded_at DESC
+     LIMIT 10`,
+    [patientId]
+  );
+
+  const { rows: activeMeds } = await client.query(
+    `SELECT name, dose, repeat_rule
+     FROM medications
+     WHERE patient_id = $1 AND is_active = TRUE
+     ORDER BY created_at DESC
+     LIMIT 10`,
+    [patientId]
+  );
+
+  const { rows: checkinRows } = await client.query(
+    `SELECT feeling, notes, logged_at
+     FROM daily_checkins
+     WHERE patient_id = $1
+     ORDER BY logged_at DESC
+     LIMIT 1`,
+    [patientId]
+  );
+
   const { rows: history } = await client.query(
     `SELECT sender, content, created_at
      FROM ai_messages
@@ -62,6 +89,9 @@ export async function getPatientAiContext(patientId, client = pool) {
     profile,
     conditions: condRows.map((c) => c.condition_name),
     vitalsSummary: vitalSummaryRows,
+    recentVitals,
+    activeMeds,
+    latestCheckin: checkinRows[0] || null,
     recentAlerts,
     recentSymptoms,
     recentHistory: history.reverse(),

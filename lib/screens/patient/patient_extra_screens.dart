@@ -446,6 +446,7 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final controller = TextEditingController();
+  final _scrollController = ScrollController();
   bool _sending = false;
   final messages = <Map<String, dynamic>>[
     {
@@ -489,7 +490,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void dispose() {
     controller.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> _sendMessage() async {
@@ -501,6 +515,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       messages.add({'fromUser': true, 'text': text});
       controller.clear();
     });
+    _scrollToBottom();
     try {
       final res = await AppState.instance.sendAiMessageApi(text);
       if (!mounted) return;
@@ -512,6 +527,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           'text': disclaimer.isEmpty ? reply : '$reply\n\n$disclaimer',
         });
       });
+      _scrollToBottom();
     } catch (e) {
       if (!mounted) return;
       showErrorSnackBar(context, e);
@@ -529,6 +545,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           children: [
             Expanded(
               child: ListView.builder(
+                controller: _scrollController,
                 padding: const EdgeInsets.all(20),
                 itemCount: messages.length,
                 itemBuilder: (_, i) {
@@ -563,6 +580,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   Expanded(
                     child: TextField(
                       controller: controller,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendMessage(),
                       decoration: const InputDecoration(
                         hintText: 'Ask about your health',
                         prefixIcon: Icon(Icons.chat_bubble_outline),
