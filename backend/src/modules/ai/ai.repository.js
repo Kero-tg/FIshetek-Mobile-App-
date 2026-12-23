@@ -50,7 +50,7 @@ export async function getPatientAiContext(patientId, client = pool) {
   );
 
   const { rows: recentVitals } = await client.query(
-    `SELECT vital_type, value_primary, value_secondary, unit, context_tag, recorded_at
+    `SELECT vital_type, value_primary, value_secondary, tag, status, recorded_at
      FROM vital_readings
      WHERE patient_id = $1
      ORDER BY recorded_at DESC
@@ -68,10 +68,10 @@ export async function getPatientAiContext(patientId, client = pool) {
   );
 
   const { rows: checkinRows } = await client.query(
-    `SELECT feeling, notes, logged_at
+    `SELECT feeling, note, checkin_date, created_at
      FROM daily_checkins
      WHERE patient_id = $1
-     ORDER BY logged_at DESC
+     ORDER BY checkin_date DESC, created_at DESC
      LIMIT 1`,
     [patientId]
   );

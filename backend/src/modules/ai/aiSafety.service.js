@@ -61,12 +61,23 @@ export function buildSafeDataSummaryFallback(context, language = 'en') {
   return `${glucoseText} Your 14-day medication adherence is ${adherence}%. I cannot diagnose conditions or advise changing medication doses—please consult your doctor for medical guidance.`;
 }
 
+const VITAL_UNITS = Object.freeze({
+  glucose: 'mg/dL',
+  bp: 'mmHg',
+  weight: 'kg',
+  spo2: '%',
+  pef: 'L/min',
+  pulse: 'bpm',
+  resp_rate: 'breaths/min',
+});
+
 function formatRecentVitalValue(vital) {
   if (!vital) return null;
+  const unit = vital.unit || VITAL_UNITS[vital.vital_type] || '';
   if (vital.vital_type === 'bp' && vital.value_secondary !== null && vital.value_secondary !== undefined) {
-    return `${vital.value_primary}/${vital.value_secondary} ${vital.unit || 'mmHg'}`;
+    return `${vital.value_primary}/${vital.value_secondary} ${unit}`.trim();
   }
-  return `${vital.value_primary} ${vital.unit || ''}`.trim();
+  return `${vital.value_primary} ${unit}`.trim();
 }
 
 /**
