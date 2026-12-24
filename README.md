@@ -155,6 +155,7 @@ flutter test               # Unit & widget tests (5 files, 13 tests)
 ## Documentation
 
 - [Final Report (PDF)](docs/GroupE_Final_Report.pdf)
+- [Final Presentation (PPTX — 14 Slides)](docs/GroupE_Final_Presentation.pptx)
 - [Final Report (Markdown)](docs/GroupE_Final_Report.md)
 - [Complete System Workflow (EN)](COMPLETE_SYSTEM_WORKFLOW_EN.md)
 - [Backend Documentation](docs/backend/README.md) — [Schema](docs/backend/01_DATABASE_SCHEMA.md) · [API Contract](docs/backend/02_API_CONTRACT.md) · [Business Logic](docs/backend/03_BUSINESS_LOGIC_AND_ENGINES.md) · [Team Split](docs/backend/04_TASKS_AND_TEAM_SPLIT.md)
