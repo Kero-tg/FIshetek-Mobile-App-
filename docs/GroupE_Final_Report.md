@@ -84,7 +84,7 @@
 | Flutter Unit & Widget Tests | `flutter test -r expanded (5 files)` | 13/13 tests passed (api_client_test, caregiver_routes_test, conditions_flow_test, email_otp_screen_test, widget_test). Fixed SplashScreen timer leak, tryRestoreSession() guard, and widget_test mock storage. | PASS |
 | Flutter Static Analysis | `flutter analyze` | 0 errors. Info/warning items limited to SDK material.dart deprecation notice (Flutter v3.47+) and protected notifyListeners() lint in AppStateApi extension. | PASS (0 errors) |
 | Secrets & Git Hygiene Check | `git grep secret patterns + ls-tree audit` | 0 leaked API keys, passwords, service-account JSONs, or .env files. Only backend/.env.example is committed. | PASS |
-| Live PostgreSQL Integration Suites | `backend/tests/db-integration/* (3 suites)` | Prepared for RBAC/Consent matrix (BE-026), clinical edge cases (BE-027), and FOR UPDATE concurrency/cron tests (BE-028). Requires live PostgreSQL via TEST_DATABASE_URL (not installed in local build environment). | NOT RUN (No Local DB) |
+| Live PostgreSQL Integration Suites | `npm run test:db (3 suites)` | Covers RBAC/Consent matrix (BE-026), clinical edge cases (BE-027), and FOR UPDATE concurrency/cron tests (BE-028). Per team setup, PostgreSQL runs on a separate team machine; not re-executed on this local packaging machine. | TEAM DB (External) |
 
 ### Team Contributions
 
