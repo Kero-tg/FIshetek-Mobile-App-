@@ -10,14 +10,15 @@
 
 | Team Member | ID | Role |
 |---|---|---|
-| Kirollos George Ayad Rashed | 241008905 | Full-Stack Backend Lead & Core Integration (Primary Backend) |
-| Kerolous Emad Atef Azmy | 241008584 | App Shell, Theme & Auth Screens (UI) |
-| Mohamed Soliman Mohamed Soliman Ali | 241009247 | Patient Core Vitals Screens & Live-Mode Cleanup (UI) |
-| Khaled Ahmed Abdelzaher Abdallah | 241008653 | Patient Tracking & Medication Screens (UI) |
-| Sara Emad Farid Tadros | 241008802 | Patient Reports, AI & Rewards Screens (UI) |
-| Basmala Mohamed Hussein Mohamed Ali | 241008526 | Patient Safety, Consent & Settings Screens (UI) |
-| Marina Medhat Fathy Malaty | 242008536 | Caregiver Flow & Reusable Widgets (UI) |
-| Omnia Safwat Mohamed Sherif | 242008502 | Doctor Flow & Caregiver Alerts Screens (UI) |
+| Kirollos George Ayad Rashed | 241008905 | Full-Stack Backend Lead & Core API + Screens 21–24 |
+| Sara Emad Farid Tadros | 241008802 | Auth & Onboarding UI (Screens 1–4) |
+| Basmala Mohamed Hussein Mohamed Ali | 241008526 | Role & Patient Setup UI (Screens 5–8) |
+| Marina Medhat Fathy Malaty | 242008536 | Patient Home & Vitals UI (Screens 9–12) |
+| Omnia Safwat Mohamed Sherif | 242008502 | Meds, Symptoms & Lifestyle UI (Screens 13–16) |
+| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | Reports, AI, Rewards & SOS UI (Screens 17–20) |
+| Kerolous Emad Atef Azmy | 241008584 | Caregiver Flow & Widgets UI (Screens 25–28) |
+| Khaled Ahmed Abdelzaher Abdallah | 241008653 | Doctor Entry & Patients UI (Screens 29–32) |
+| Mohamed Soliman Mohamed Soliman Ali | 241009247 | Doctor Details, Routes & Cleanup (Screens 33–36) |
 
 ## 1.1 Phases 1 & 2 (Updated)
 - Chronic disease monitoring app supporting **Diabetes (Type 1 & 2)**, **Hypertension**, **Asthma**, **Heart Failure**, and **COPD**.
@@ -90,11 +91,12 @@
 
 | Team Member | ID | Contributions |
 |---|---|---|
-| Kirollos George Ayad Rashed | 241008905 | **Full-Stack Backend Lead & Core Integration (Primary Backend)** — Built the entire Node.js ESM + Express + PostgreSQL backend (16 modules, 60 routes, 30 tables across 8 SQL migrations, seed.js), auth/JWT/Email OTP/Google Sign-In, ConsentGuard RBAC, alertEngine.service.js, clinicalDefaults.js, cron workers (schedule, missed dose, streak), gamification (FOR UPDATE), PDF/JSON exports, @google/genai AI safety proxy, backend unit/integration/DB tests, plus Flutter API layer (lib/services/*, app_state.dart, app_state_api.dart) & Patient Onboarding screens. |
-| Kerolous Emad Atef Azmy | 241008584 | **App Shell, Theme & Auth Screens (UI)** — main.dart, app_routes.dart (38 routes), app_theme.dart (Vital Sanctuary Light/Dark theme), SplashScreen, OnboardingScreen, LoginScreen, RegisterScreen, RoleSelectionScreen & EmailOtpScreen UI layout/validation. |
-| Mohamed Soliman Mohamed Soliman Ali | 241009247 | **Patient Core Vitals Screens & Live-Mode Cleanup (UI)** — PatientHomeScreen, BloodGlucoseScreen, DailyCheckInScreen UI, plus removing live-mode mock data fallbacks and adding empty states across Caregiver & Doctor screens (commit 05714a6). |
-| Khaled Ahmed Abdelzaher Abdallah | 241008653 | **Patient Tracking & Medication Screens (UI)** — ConnectedDevicesScreen, MedicationManagementScreen, AddMedicationScreen, SymptomTrackingScreen & LifestyleTrackingScreen UI forms, cards, and basic input validation. |
-| Sara Emad Farid Tadros | 241008802 | **Patient Reports, AI & Rewards Screens (UI)** — ReportsScreen (summary cards & range filters), AiAssistantScreen (chat bubbles & disclaimer banner), and RewardsScreen (points, streak & badge cards) UI. |
-| Basmala Mohamed Hussein Mohamed Ali | 241008526 | **Patient Safety, Consent & Settings Screens (UI)** — Critical Alert / SOS AlertsScreen, SharingPermissionsScreen (share code & permission switches), and ProfileSettingsScreen (theme toggle & logout UI). |
-| Marina Medhat Fathy Malaty | 242008536 | **Caregiver Flow & Reusable Widgets (UI)** — CaregiverHomeShell, CaregiverHomeScreen, PatientsShell, PatientsScreen, PatientDetailsScreen, LinkPatientScreen, RequestDeclinedScreen, glucose_chart.dart & caregiver/widgets/*. |
-| Omnia Safwat Mohamed Sherif | 242008502 | **Doctor Flow & Caregiver Alerts Screens (UI)** — DoctorProfileScreen, DoctorRequestScreen, MyPatientsScreen, DoctorPatientScreen, AlertThresholdScreen, DoctorAlertsScreen, DoctorProfileSettingsScreen & caregiver AlertsScreen UI. |
+| Kirollos George Ayad Rashed | 241008905 | **Full-Stack Backend Lead & Core API + Screens 21–24** — Built the entire Node.js ESM + Express + PostgreSQL backend (16 modules, 60 routes, 30 tables across 8 SQL migrations, seed.js), auth/JWT/Email OTP/Google Sign-In, ConsentGuard RBAC, alertEngine.service.js, clinicalDefaults.js, cron workers (schedule, missed dose, streak), gamification (FOR UPDATE), PDF/JSON exports, @google/genai AI safety proxy, backend unit/integration/DB tests, Flutter API layer (lib/services/*, app_state.dart, app_state_api.dart), plus Screens 21–24 (SharingPermissionsScreen, ProfileSettingsScreen, CaregiverProfileScreen, LinkPatientScreen). |
+| Sara Emad Farid Tadros | 241008802 | **Auth & Onboarding UI (Screens 1–4)** — SplashScreen (/), OnboardingScreen (/onboarding), LoginScreen (/login), and RegisterScreen (/register) UI layout and form validation in lib/screens/auth/screens.dart. |
+| Basmala Mohamed Hussein Mohamed Ali | 241008526 | **Role & Patient Setup UI (Screens 5–8)** — RoleSelectionScreen (/role), PatientProfileScreen (/profile), ConditionSelectionScreen (/conditions), and DiabetesTypeScreen (/diabetes) UI and conditional routing. |
+| Marina Medhat Fathy Malaty | 242008536 | **Patient Home & Vitals UI (Screens 9–12)** — PatientHomeScreen (/home), BloodGlucoseScreen (/glucose), DailyCheckInScreen (/checkin), and ConnectedDevicesScreen (/devices) UI cards and input forms. |
+| Omnia Safwat Mohamed Sherif | 242008502 | **Meds, Symptoms & Lifestyle UI (Screens 13–16)** — MedicationManagementScreen (/medications), AddMedicationScreen (/add-medication), SymptomTrackingScreen (/symptoms), and LifestyleTrackingScreen (/lifestyle) UI. |
+| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | **Reports, AI, Rewards & SOS UI (Screens 17–20)** — ReportsScreen (/reports), AiAssistantScreen (/ai), RewardsScreen (/rewards), and Critical Alert / SOS AlertsScreen (/alerts, /critical-alerts) UI. |
+| Kerolous Emad Atef Azmy | 241008584 | **Caregiver Flow & Widgets UI (Screens 25–28)** — CaregiverHomeShell (/caregiver-home), PatientsShell (/caregiver-patients), PatientDetailsScreen (/caregiver-patient), Caregiver AlertsScreen (/caregiver-alerts), and caregiver/widgets/*. |
+| Khaled Ahmed Abdelzaher Abdallah | 241008653 | **Doctor Entry & Patients UI (Screens 29–32)** — RequestDeclinedScreen (/request-declined), DoctorProfileScreen (/doctor-profile), DoctorRequestScreen (/doctor-request), and MyPatientsScreen (/my-patients, /doctor-home) UI. |
+| Mohamed Soliman Mohamed Soliman Ali | 241009247 | **Doctor Details, Routes & Cleanup (Screens 33–36)** — DoctorPatientScreen (/doctor-patient), AlertThresholdScreen (/threshold), DoctorAlertsScreen (/doctor-alerts), DoctorProfileSettingsScreen (/doctor-profile-settings), app_routes.dart, and live-mode mock fallback cleanup (commit 05714a6). |
