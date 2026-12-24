@@ -10,15 +10,15 @@
 
 | Team Member | ID | Role |
 |---|---|---|
-| Kirollos George Ayad Rashed | 241008905 | Full-Stack Backend Lead & Core API + Screens 21–24 |
-| Sara Emad Farid Tadros | 241008802 | Auth & Onboarding UI (Screens 1–4) |
-| Basmala Mohamed Hussein Mohamed Ali | 241008526 | Role & Patient Setup UI (Screens 5–8) |
-| Marina Medhat Fathy Malaty | 242008536 | Patient Home & Vitals UI (Screens 9–12) |
-| Omnia Safwat Mohamed Sherif | 242008502 | Meds, Symptoms & Lifestyle UI (Screens 13–16) |
-| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | Reports, AI, Rewards & SOS UI (Screens 17–20) |
-| Kerolous Emad Atef Azmy | 241008584 | Caregiver Flow & Widgets UI (Screens 25–28) |
-| Khaled Ahmed Abdelzaher Abdallah | 241008653 | Doctor Entry & Patients UI (Screens 29–32) |
-| Mohamed Soliman Mohamed Soliman Ali | 241009247 | Doctor Details, Routes & Cleanup (Screens 33–36) |
+| Sara Emad Farid Tadros | 241008802 | Auth & Onboarding (Sc. 1–4) + auth API |
+| Basmala Mohamed Hussein Mohamed Ali | 241008526 | Role & Patient Setup (Sc. 5–8) + users/profiles API |
+| Marina Medhat Fathy Malaty | 242008536 | Patient Home & Vitals (Sc. 9–12) + vitals/checkins/devices API |
+| Omnia Safwat Mohamed Sherif | 242008502 | Meds, Symptoms & Lifestyle (Sc. 13–16) + meds/crons API |
+| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | Reports, AI, Rewards & SOS (Sc. 17–20) + reports/ai/rewards API |
+| Kirollos George Ayad Rashed | 241008905 | Consent & Link (Sc. 21–24) + Database, ConsentGuard & links API |
+| Kerolous Emad Atef Azmy | 241008584 | Caregiver Flow (Sc. 25–28) + notifications & CG feed API |
+| Khaled Ahmed Abdelzaher Abdallah | 241008653 | Doctor Entry & Patients (Sc. 29–32) + doctor list API |
+| Mohamed Soliman Mohamed Soliman Ali | 241009247 | Doctor Plan & Thresholds (Sc. 33–36) + plan/alertEngine API |
 
 ## 1.1 Phases 1 & 2 (Updated)
 - Chronic disease monitoring app supporting **Diabetes (Type 1 & 2)**, **Hypertension**, **Asthma**, **Heart Failure**, and **COPD**.
@@ -91,12 +91,12 @@
 
 | Team Member | ID | Contributions |
 |---|---|---|
-| Kirollos George Ayad Rashed | 241008905 | **Full-Stack Backend Lead & Core API + Screens 21–24** — Built the entire Node.js ESM + Express + PostgreSQL backend (16 modules, 60 routes, 30 tables across 8 SQL migrations, seed.js), auth/JWT/Email OTP/Google Sign-In, ConsentGuard RBAC, alertEngine.service.js, clinicalDefaults.js, cron workers (schedule, missed dose, streak), gamification (FOR UPDATE), PDF/JSON exports, @google/genai AI safety proxy, backend unit/integration/DB tests, Flutter API layer (lib/services/*, app_state.dart, app_state_api.dart), plus Screens 21–24 (SharingPermissionsScreen, ProfileSettingsScreen, CaregiverProfileScreen, LinkPatientScreen). |
-| Sara Emad Farid Tadros | 241008802 | **Auth & Onboarding UI (Screens 1–4)** — SplashScreen (/), OnboardingScreen (/onboarding), LoginScreen (/login), and RegisterScreen (/register) UI layout and form validation in lib/screens/auth/screens.dart. |
-| Basmala Mohamed Hussein Mohamed Ali | 241008526 | **Role & Patient Setup UI (Screens 5–8)** — RoleSelectionScreen (/role), PatientProfileScreen (/profile), ConditionSelectionScreen (/conditions), and DiabetesTypeScreen (/diabetes) UI and conditional routing. |
-| Marina Medhat Fathy Malaty | 242008536 | **Patient Home & Vitals UI (Screens 9–12)** — PatientHomeScreen (/home), BloodGlucoseScreen (/glucose), DailyCheckInScreen (/checkin), and ConnectedDevicesScreen (/devices) UI cards and input forms. |
-| Omnia Safwat Mohamed Sherif | 242008502 | **Meds, Symptoms & Lifestyle UI (Screens 13–16)** — MedicationManagementScreen (/medications), AddMedicationScreen (/add-medication), SymptomTrackingScreen (/symptoms), and LifestyleTrackingScreen (/lifestyle) UI. |
-| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | **Reports, AI, Rewards & SOS UI (Screens 17–20)** — ReportsScreen (/reports), AiAssistantScreen (/ai), RewardsScreen (/rewards), and Critical Alert / SOS AlertsScreen (/alerts, /critical-alerts) UI. |
-| Kerolous Emad Atef Azmy | 241008584 | **Caregiver Flow & Widgets UI (Screens 25–28)** — CaregiverHomeShell (/caregiver-home), PatientsShell (/caregiver-patients), PatientDetailsScreen (/caregiver-patient), Caregiver AlertsScreen (/caregiver-alerts), and caregiver/widgets/*. |
-| Khaled Ahmed Abdelzaher Abdallah | 241008653 | **Doctor Entry & Patients UI (Screens 29–32)** — RequestDeclinedScreen (/request-declined), DoctorProfileScreen (/doctor-profile), DoctorRequestScreen (/doctor-request), and MyPatientsScreen (/my-patients, /doctor-home) UI. |
-| Mohamed Soliman Mohamed Soliman Ali | 241009247 | **Doctor Details, Routes & Cleanup (Screens 33–36)** — DoctorPatientScreen (/doctor-patient), AlertThresholdScreen (/threshold), DoctorAlertsScreen (/doctor-alerts), DoctorProfileSettingsScreen (/doctor-profile-settings), app_routes.dart, and live-mode mock fallback cleanup (commit 05714a6). |
+| Sara Emad Farid Tadros | 241008802 | **Auth & Onboarding (Sc. 1–4) + auth API** — UI: SplashScreen (/), OnboardingScreen (/onboarding), LoginScreen (/login), RegisterScreen (/register) & EmailOtpScreen. Backend: auth module (POST /register, /register/verify-otp, /login, /login/verify-otp, /google, /refresh, /logout, /forgot-password, /reset-password, GET /me) + authGuard & JWT rotation. |
+| Basmala Mohamed Hussein Mohamed Ali | 241008526 | **Role & Patient Setup (Sc. 5–8) + users/profiles API** — UI: RoleSelectionScreen (/role), PatientProfileScreen (/profile), ConditionSelectionScreen (/conditions), DiabetesTypeScreen (/diabetes). Backend: POST /users/role, PUT /patients/profile (6-digit share_code), and PUT /patients/conditions. |
+| Marina Medhat Fathy Malaty | 242008536 | **Patient Home & Vitals (Sc. 9–12) + vitals/checkins/devices API** — UI: PatientHomeScreen (/home), BloodGlucoseScreen (/glucose), DailyCheckInScreen (/checkin), ConnectedDevicesScreen (/devices). Backend: vitals (GET/POST /vitals), checkins (GET /checkins/questions, GET/POST /checkins), and devices (GET/POST /devices, POST /devices/:id/sync BLE dedup). |
+| Omnia Safwat Mohamed Sherif | 242008502 | **Meds, Symptoms & Lifestyle (Sc. 13–16) + meds/crons API** — UI: MedicationManagementScreen (/medications), AddMedicationScreen (/add-medication), SymptomTrackingScreen (/symptoms), LifestyleTrackingScreen (/lifestyle). Backend: medications (GET/POST/DELETE, /:id/log), symptoms (GET/POST), lifestyle (GET, /meals, /activity) + dailyScheduleWorker & missedDoseWorker crons. |
+| Rana Mohamed Ahmed Fouad Ibrahim | 241008596 | **Reports, AI, Rewards & SOS (Sc. 17–20) + reports/ai/rewards API** — UI: ReportsScreen (/reports), AiAssistantScreen (/ai), RewardsScreen (/rewards), AlertsScreen (/alerts, /critical-alerts). Backend: reports (TIR%, PDF/JSON export), ai (/ai/chat non-diagnostic EN/AR filter, /ai/history), rewards (/rewards, FOR UPDATE /redeem), and POST /alerts/:id/dismiss. |
+| Kirollos George Ayad Rashed | 241008905 | **Consent & Link (Sc. 21–24) + Database, ConsentGuard & links API** — UI (Hardest 4 Screens): SharingPermissionsScreen (/sharing), ProfileSettingsScreen (/settings), CaregiverProfileScreen (/caregiver-profile), LinkPatientScreen (/caregiver-link). Backend & DB Owner: Built PostgreSQL database (30 tables, 8 SQL migrations 001–008, seed.js, pool.js, transaction.js), ConsentGuard RBAC, links module (/links/request, /requests, /respond, /sharing/permissions, DELETE /links/:linkId), PATCH /users/preferences, push-token & PUT /caregivers/profile. |
+| Kerolous Emad Atef Azmy | 241008584 | **Caregiver Flow (Sc. 25–28) + notifications & CG feed API** — UI: CaregiverHomeShell (/caregiver-home), PatientsShell (/caregiver-patients), PatientDetailsScreen (/caregiver-patient), Caregiver AlertsScreen (/caregiver-alerts) + caregiver/widgets/*. Backend: GET /caregiver/patients, linked-scope GET /alerts, notifications (GET, /read-all) & notification dispatcher. |
+| Khaled Ahmed Abdelzaher Abdallah | 241008653 | **Doctor Entry & Patients (Sc. 29–32) + doctor list API** — UI: RequestDeclinedScreen (/request-declined), DoctorProfileScreen (/doctor-profile), DoctorRequestScreen (/doctor-request), MyPatientsScreen (/my-patients, /doctor-home). Backend: PUT /doctors/profile (license_number validation), declined-request retry flow & GET /doctor/patients triage list. |
+| Mohamed Soliman Mohamed Soliman Ali | 241009247 | **Doctor Plan & Thresholds (Sc. 33–36) + plan/alertEngine API** — UI: DoctorPatientScreen (/doctor-patient), AlertThresholdScreen (/threshold), DoctorAlertsScreen (/doctor-alerts), DoctorProfileSettingsScreen (/doctor-profile-settings) + app_routes.dart. Backend: GET/PUT /patients/:id/plan, POST/PUT /patients/:id/medications (plan_change_log audit), clinicalDefaults.js, alertEngine.service.js & live-mode cleanup (05714a6). |
