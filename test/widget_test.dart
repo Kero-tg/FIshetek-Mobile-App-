@@ -6,9 +6,23 @@
 // tree, read text, and verify that the values of widget properties are correct.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fis7etk_mobile_app/data/app_state.dart';
 import 'package:fis7etk_mobile_app/main.dart';
+import 'package:fis7etk_mobile_app/services/api_client.dart';
+import 'package:fis7etk_mobile_app/services/token_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
+  setUp(() {
+    AppState.instance.configureApiClient(
+      ApiClient(
+        httpClient: MockClient((_) async => http.Response('{}', 401)),
+        tokenStorage: InMemoryTokenStorage(),
+      ),
+    );
+  });
+
   testWidgets('App launches on splash screen', (WidgetTester tester) async {
     await tester.pumpWidget(const FiS7etkApp());
     await tester.pump();

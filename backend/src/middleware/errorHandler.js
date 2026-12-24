@@ -45,6 +45,16 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
+  if (err?.type === 'entity.too.large' || err?.statusCode === 413) {
+    return res.status(413).json({
+      error: {
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Request payload exceeds the 1 MB limit',
+        details: [],
+      },
+    });
+  }
+
   if (err?.code === '23505') {
     const mappedCode = PG_UNIQUE_CODE_MAP[err.constraint] || ERROR_CODES.CONFLICT;
     return res.status(409).json({

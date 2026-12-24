@@ -14,10 +14,12 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  Timer? _timer;
+
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(seconds: 2), () async {
+    _timer = Timer(const Duration(seconds: 2), () async {
       final restoredRoute = await AppState.instance.tryRestoreSession();
       if (!mounted) return;
       if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -27,6 +29,12 @@ class _SplashScreenState extends State<SplashScreen> {
         );
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   @override

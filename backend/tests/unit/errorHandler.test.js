@@ -63,4 +63,19 @@ describe('errorHandler middleware', () => {
     expect(checkViolation.statusCode).toBe(422);
     expect(checkViolation.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('maps oversized JSON payloads (413) cleanly to BAD_REQUEST', () => {
+    const { statusCode, body } = invokeErrorHandler({
+      type: 'entity.too.large',
+      statusCode: 413,
+    });
+    expect(statusCode).toBe(413);
+    expect(body).toEqual({
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'Request payload exceeds the 1 MB limit',
+        details: [],
+      },
+    });
+  });
 });

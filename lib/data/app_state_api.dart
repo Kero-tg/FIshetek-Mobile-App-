@@ -51,11 +51,11 @@ extension AppStateApi on AppState {
   /// Restores session from encrypted token storage on SplashScreen launch.
   /// Returns the target route when authenticated, or null if login/onboarding is required.
   Future<String?> tryRestoreSession() async {
-    final tokens = await apiClient.tokenStorage.readTokens();
-    if (tokens == null || tokens.accessToken.isEmpty) {
-      return null;
-    }
     try {
+      final tokens = await apiClient.tokenStorage.readTokens();
+      if (tokens == null || tokens.accessToken.isEmpty) {
+        return null;
+      }
       return await hydrateFromAuthMe();
     } catch (_) {
       return null;
